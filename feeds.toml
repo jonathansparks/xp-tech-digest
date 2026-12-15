@@ -1,0 +1,31 @@
+# Sources to pull. Add a [[feed]] block to add a source.
+# Set enabled = false to keep a source listed without fetching it.
+
+[[feed]]
+name = "Event Marketer"
+url = "https://www.eventmarketer.com/feed/"
+enabled = true
+
+[[feed]]
+name = "Dezeen"
+url = "https://www.dezeen.com/feed/"
+enabled = true
+
+[[feed]]
+name = "Designboom"
+url = "https://www.designboom.com/feed/"
+enabled = true
+
+# No public RSS feed found (checked 2026-12-15: /feed/, /rss, /rss.xml all 404).
+# Site publishes a sitemap; revisit in a later stage.
+[[feed]]
+name = "Creative Review"
+url = ""
+enabled = false
+
+# No public RSS feed found (checked 2026-12-15: /rss.xml, /feed, section rss.xml all 404).
+# Site publishes a sitemap; revisit in a later stage.
+[[feed]]
+name = "The Drum"
+url = ""
+enabled = false
