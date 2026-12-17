@@ -20,6 +20,11 @@ Ideas not yet scheduled:
 - Per-project images for roundups (inline images instead of one og:image per article)
 - Sources with no RSS: agency case-study pages, Instagram (blocked for scraping; manual only)
 
+## Known issues for prompt v4
+- Agencies that produce their own work (NRG, GPJ, Inkling) are sometimes put in fabricator. Rule: put them in agency by default; fabricator only when the text explicitly says they built, fabricated or engineered something. Example: T-Mobile Formula 1 Garage has NRG as fabricator and no agency.
+
+Add new issues here as they're found.
+
 ## What counts
 Any physical experience where technology drives the experience beyond set dressing. Examples include kinetic sculpture, dynamic lighting, projection mapping, computer vision, games, interactive activities, touch screens, sensors, robotics, AR/VR, generative visuals. This list is NOT exhaustive. Never filter by a fixed category list.
 
