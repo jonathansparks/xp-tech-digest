@@ -27,10 +27,12 @@ enabled = true
 
 # General feed: no experiential-only section feed exists (checked 2026-12-17;
 # ?category= and ?channel= parameters are ignored). Triage filters it.
+# Disabled 2026-12-17: of 100 entries, triage passed 13 (0 yes, 13 maybe); all 13
+# were read in full and 0 confirmed yes (prompt v3: 4 maybe projects, 9 no).
 [[feed]]
 name = "Muse by Clio"
 url = "https://musebyclios.com/feed/"
-enabled = true
+enabled = false
 
 # General news feed: no experiential-only feed exists (checked 2026-12-17;
 # ?category= parameters are ignored). The atom feed is used because the
@@ -61,10 +63,13 @@ name = "Dezeen Technology"
 url = "https://www.dezeen.com/technology/feed/"
 enabled = true
 
+# Disabled 2026-12-17: of 50 entries, triage passed 13 (1 yes, 12 maybe) and 0
+# confirmed yes (prompt v3: 4 maybe projects, 9 no). Every article fetch was
+# blocked by Cloudflare (403), so all 13 were judged from the feed summary only.
 [[feed]]
 name = "Dezeen Lighting"
 url = "https://www.dezeen.com/tag/lighting/feed/"
-enabled = true
+enabled = false
 
 # Kept on: the section feeds don't cover architecture, where pavilions and
 # installations are often filed (6 of 50 current items were Architecture).

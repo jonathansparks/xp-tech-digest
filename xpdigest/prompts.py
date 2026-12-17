@@ -59,7 +59,7 @@ def triage_user_message(entry) -> str:
     )
 
 
-CLASSIFY_PROMPT_VERSION = 2
+CLASSIFY_PROMPT_VERSION = 3
 
 CLASSIFY_SYSTEM = """\
 You classify news items for a research digest that tracks how agencies,
@@ -83,6 +83,11 @@ When unsure whether a briefly mentioned item involves technology, include it
 as maybe. If nothing in the article is yes or maybe, return a list of one with
 verdict no that describes the article as a whole.
 
+## title
+A short name for the project: the work's own name if the text gives one,
+otherwise a short descriptive name made of the brand or maker plus what it
+is, e.g. "Samsung dating-themed pop-up".
+
 ## verdict
 yes: a physical, in-person experience where technology drives the experience
   rather than serving as set dressing. Examples include kinetic sculpture,
@@ -94,6 +99,9 @@ maybe: the text cannot settle it, for example it calls something "immersive"
 no: not a physical experience, or technology is incidental (ordinary screens
   playing video, lighting as plain illumination, purely digital campaigns,
   industry news, opinion).
+Software, apps, messaging or chat services used at an event are no unless
+visitors use the technology inside the physical space as part of the
+experience.
 Artist and studio installations count even when there is no brand client.
 
 If verdict is no: set experience_type, every score and build_notes to null,
@@ -117,6 +125,9 @@ If several are named for agency or fabricator, separate them with "; " and
 give each role in parentheses, e.g. "Studio X (concept); Y Lab (interaction
 design)".
 location: city and country if given; "touring" or "multiple" if stated.
+Take brand, agency and fabricator from anywhere in the item, the article text
+and the feed summary alike. If your summary names a company or person as
+having made, produced or built the project, put them in the matching field.
 Use null when the text does not say. Never infer an agency or fabricator from
 a brand's usual roster.
 
@@ -160,6 +171,7 @@ CLASSIFY_SCHEMA = {
             "items": {
                 "type": "object",
                 "properties": {
+                    "title": {"type": "string"},
                     "verdict": {"type": "string", "enum": ["yes", "no", "maybe"]},
                     "experience_type": {"anyOf": [
                         {"type": "string", "enum": EXPERIENCE_TYPES},
@@ -177,7 +189,7 @@ CLASSIFY_SCHEMA = {
                     "build_notes": _NULLABLE_STRING,
                     "summary": {"type": "string"},
                 },
-                "required": ["verdict", "experience_type", "technologies", "brand", "agency",
+                "required": ["title", "verdict", "experience_type", "technologies", "brand", "agency",
                              "fabricator", "location", "novelty", "integration", "craft",
                              "participation", "build_notes", "summary"],
                 "additionalProperties": False,

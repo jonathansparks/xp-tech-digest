@@ -105,6 +105,9 @@ def fetch_feed(name: str, feed_url: str) -> list[dict]:
 # --- Article pages (Stage 2b) ---------------------------------------------------------
 
 MIN_TEXT_CHARS = 200  # less than this after extraction counts as "no usable text"
+ARTICLE_TIMEOUT = 60  # seconds per attempt; some sites (VMSD) are slow
+ARTICLE_RETRIES = 1   # one more try after a timeout, dropped connection or 5xx
+RETRY_PAUSE = 5       # seconds to wait before retrying
 
 
 class _OgImageParser(HTMLParser):
@@ -138,6 +141,31 @@ def og_image(page_html: str, page_url: str) -> str | None:
     return urljoin(page_url, parser.image) if parser.image else None
 
 
+def _is_retryable(exc: Exception) -> bool:
+    """Timeouts, dropped connections and server errors may pass on a second try.
+    4xx answers (403 bot blocks, 404) will not, so they aren't retried."""
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code >= 500
+    return True
+
+
+def _download_with_retry(url: str, rp) -> tuple[str, str] | None:
+    """Returns (html, final url), or None after a failure that a retry didn't fix."""
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    for attempt in range(1 + ARTICLE_RETRIES):
+        if attempt:
+            time.sleep(RETRY_PAUSE)
+            _wait_for_crawl_delay(url, rp)
+        try:
+            with urllib.request.urlopen(req, timeout=ARTICLE_TIMEOUT) as resp:
+                charset = resp.headers.get_content_charset() or "utf-8"
+                return resp.read().decode(charset, errors="replace"), resp.geturl()
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            if not _is_retryable(exc):
+                return None
+    return None
+
+
 def fetch_article(url: str) -> ArticleFetch:
     """Download one article page (robots.txt and crawl-delay respected) and extract its
     main text and og:image. Never raises for fetch problems: the status says what happened."""
@@ -146,14 +174,10 @@ def fetch_article(url: str) -> ArticleFetch:
         return ArticleFetch("robots_disallowed", None, None)
     _wait_for_crawl_delay(url, rp)
 
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            charset = resp.headers.get_content_charset() or "utf-8"
-            page_html = resp.read().decode(charset, errors="replace")
-            final_url = resp.geturl()
-    except (urllib.error.URLError, TimeoutError, OSError):
+    page = _download_with_retry(url, rp)
+    if page is None:
         return ArticleFetch("http_error", None, None)
+    page_html, final_url = page
 
     image = og_image(page_html, final_url)
     text = trafilatura.extract(page_html, url=final_url, include_comments=False,

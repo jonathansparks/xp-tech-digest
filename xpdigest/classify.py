@@ -97,6 +97,7 @@ def validate_project(raw: dict) -> dict:
         raise ClassifyFailed(f"unexpected verdict {raw.get('verdict')!r}")
 
     p = {
+        "title": _clean_str(raw.get("title")),
         "verdict": verdict,
         "brand": _clean_str(raw.get("brand")),
         "agency": _clean_str(raw.get("agency")),
@@ -106,6 +107,8 @@ def validate_project(raw: dict) -> dict:
     }
     if not p["summary"]:
         raise ClassifyFailed("project has no summary")
+    if not p["title"]:
+        raise ClassifyFailed("project has no title")
 
     if verdict == "no":
         # The prompt asks for these to be empty on a no; enforce it rather than trust it.

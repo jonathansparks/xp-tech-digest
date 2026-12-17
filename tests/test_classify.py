@@ -14,7 +14,7 @@ from xpdigest.prompts import classify_user_message
 ENTRY = {"id": 1, "source": "Test", "title": "Kinetic wall", "url": "https://example.com/a",
          "summary": "A wall that moves."}
 
-YES = {"verdict": "yes", "experience_type": "Public Art", "technologies": ["Kinetic Flip-Dot Wall"],
+YES = {"title": "Kinetic wall", "verdict": "yes", "experience_type": "Public Art", "technologies": ["Kinetic Flip-Dot Wall"],
        "brand": None, "agency": "Studio X", "fabricator": None, "location": "Miami, USA",
        "novelty": 4, "integration": 5, "craft": None, "participation": 2,
        "build_notes": "flip-dots; Arduino", "summary": "One. Two."}
@@ -171,3 +171,63 @@ def test_reclassify_flag_end_to_end(tmp_path, monkeypatch, capsys):
     conn = real_connect(tmp_path / "test.db")
     assert conn.execute("SELECT prompt_version FROM articles").fetchone()[0] == classify.CLASSIFY_PROMPT_VERSION
     assert [r[0] for r in conn.execute("SELECT verdict FROM projects")] == ["maybe"]
+
+
+def test_title_is_required_and_stored(tmp_path):
+    with pytest.raises(ClassifyFailed):
+        validate_project({**YES, "title": " "})
+    conn = _seed_classified(tmp_path, prompt_version=3, n_projects=1)
+    assert conn.execute("SELECT title FROM projects").fetchone()[0] == "Kinetic wall"
+
+
+def test_existing_database_gets_title_column(tmp_path):
+    import sqlite3
+    old = sqlite3.connect(tmp_path / "old.db")
+    old.execute("CREATE TABLE projects (id INTEGER PRIMARY KEY, entry_id INTEGER, summary TEXT)")
+    old.commit()
+    old.close()
+    conn = db.connect(tmp_path / "old.db")
+    assert "title" in {r["name"] for r in conn.execute("PRAGMA table_info(projects)")}
+
+
+def _fake_urlopen(outcomes, calls):
+    import urllib.error
+
+    class Resp:
+        headers = SimpleNamespace(get_content_charset=lambda: "utf-8")
+        def read(self): return ("<html><body><article><p>" + "Kinetic wall text. " * 30
+                                + "</p></article></body></html>").encode()
+        def geturl(self): return "https://example.com/a"
+        def __enter__(self): return self
+        def __exit__(self, *e): return False
+
+    def urlopen(req, timeout=None):
+        calls.append(timeout)
+        outcome = outcomes.pop(0)
+        if outcome == "ok":
+            return Resp()
+        if isinstance(outcome, int):
+            raise urllib.error.HTTPError("https://example.com/a", outcome, "x", {}, None)
+        raise TimeoutError("read timed out")
+    return urlopen
+
+
+@pytest.mark.parametrize("outcomes,status,n_calls", [
+    (["timeout", "ok"], "ok", 2),            # retried once, then fine
+    (["timeout", "timeout"], "http_error", 2),  # only one retry
+    ([503, "ok"], "ok", 2),                  # server error is retried
+    ([403], "http_error", 1),                # bot block is not retried
+])
+def test_article_fetch_timeout_and_retry(monkeypatch, outcomes, status, n_calls):
+    import urllib.request
+    import urllib.robotparser
+    from xpdigest import fetch
+
+    allow = urllib.robotparser.RobotFileParser()
+    allow.allow_all = True
+    monkeypatch.setattr(fetch, "_robots_for", lambda url: allow)
+    monkeypatch.setattr(fetch, "RETRY_PAUSE", 0)
+    calls = []
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen(list(outcomes), calls))
+    assert fetch.fetch_article("https://example.com/a").status == status
+    assert calls == [60] * n_calls

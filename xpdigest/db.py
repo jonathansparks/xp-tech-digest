@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS projects (
     id              INTEGER PRIMARY KEY,
     entry_id        INTEGER NOT NULL REFERENCES entries(id),
     position        INTEGER NOT NULL,
+    title           TEXT,
     verdict         TEXT NOT NULL CHECK (verdict IN ('yes', 'no', 'maybe')),
     experience_type TEXT,
     technologies    TEXT NOT NULL,  -- JSON list of tags
@@ -71,7 +72,17 @@ def connect(path: Path | str = DEFAULT_DB) -> sqlite3.Connection:
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row  # rows can be read by column name: row["title"]
     conn.executescript(SCHEMA)
+    _migrate(conn)
     return conn
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Add columns introduced after a table was first created. CREATE TABLE IF NOT EXISTS
+    leaves an existing table as it is, so new columns are added here."""
+    project_cols = {r["name"] for r in conn.execute("PRAGMA table_info(projects)")}
+    if "title" not in project_cols:  # prompt v3
+        conn.execute("ALTER TABLE projects ADD COLUMN title TEXT")
+        conn.commit()
 
 
 def insert_entry(conn: sqlite3.Connection, entry: dict) -> bool:
@@ -116,7 +127,7 @@ def insert_triage(conn: sqlite3.Connection, entry_id: int, result: dict,
     )
 
 
-PROJECT_FIELDS = ("verdict", "experience_type", "technologies", "brand", "agency", "fabricator",
+PROJECT_FIELDS = ("title", "verdict", "experience_type", "technologies", "brand", "agency", "fabricator",
                   "location", "novelty", "integration", "craft", "participation",
                   "build_notes", "summary")
 

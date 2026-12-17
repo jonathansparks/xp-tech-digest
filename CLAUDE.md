@@ -55,7 +55,7 @@ Approved 2026-12-17. Builds on Stage 2a (Haiku triage, `triage` table, `python -
 
 `projects`: one row per project.
 - `id` (PK), `entry_id` (references entries), `position` (order in the answer)
-- `verdict`, `experience_type`, `technologies` (JSON list), `brand`, `agency`, `fabricator`, `location`
+- `title`, `verdict`, `experience_type`, `technologies` (JSON list), `brand`, `agency`, `fabricator`, `location`
 - `novelty`, `integration`, `craft`, `participation`, `build_notes`, `summary`
 
 ### Command
@@ -108,9 +108,11 @@ User message:
 ```
 Answer: `{"verdict": "yes" | "no" | "maybe", "reason": "string"}`
 
-### Prompt 2: classify (Sonnet, Stage 2b, prompt version 2)
+### Prompt 2: classify (Sonnet, Stage 2b, prompt version 3)
 v2 (2026-12-17): roundups must list every distinct work separately, never merge
 works from the same event, and include briefly mentioned items as maybe.
+v3 (2026-12-17): adds a title per project; credits are taken from anywhere in the
+item; software, apps and messaging services are no unless used inside the space.
 
 System:
 ```
@@ -135,6 +137,11 @@ When unsure whether a briefly mentioned item involves technology, include it
 as maybe. If nothing in the article is yes or maybe, return a list of one with
 verdict no that describes the article as a whole.
 
+## title
+A short name for the project: the work's own name if the text gives one,
+otherwise a short descriptive name made of the brand or maker plus what it
+is, e.g. "Samsung dating-themed pop-up".
+
 ## verdict
 yes: a physical, in-person experience where technology drives the experience
   rather than serving as set dressing. Examples include kinetic sculpture,
@@ -146,6 +153,9 @@ maybe: the text cannot settle it, for example it calls something "immersive"
 no: not a physical experience, or technology is incidental (ordinary screens
   playing video, lighting as plain illumination, purely digital campaigns,
   industry news, opinion).
+Software, apps, messaging or chat services used at an event are no unless
+visitors use the technology inside the physical space as part of the
+experience.
 Artist and studio installations count even when there is no brand client.
 
 If verdict is no: set experience_type, every score and build_notes to null,
@@ -169,6 +179,9 @@ If several are named for agency or fabricator, separate them with "; " and
 give each role in parentheses, e.g. "Studio X (concept); Y Lab (interaction
 design)".
 location: city and country if given; "touring" or "multiple" if stated.
+Take brand, agency and fabricator from anywhere in the item, the article text
+and the feed summary alike. If your summary names a company or person as
+having made, produced or built the project, put them in the matching field.
 Use null when the text does not say. Never infer an agency or fabricator from
 a brand's usual roster.
 
@@ -212,6 +225,7 @@ Answer:
 {
   "projects": [
     {
+      "title": "string",
       "verdict": "yes" | "no" | "maybe",
       "experience_type": "pop-up" | "retail window" | "in-store VM" | "museum/exhibit" | "trade show" | "live event" | "public art" | "other" | null,
       "technologies": ["..."],

@@ -38,7 +38,7 @@ PAGE = (
     + "</article></body></html>"
 ).encode("utf-8")
 
-ANSWER = ('{"projects": [{"verdict": "yes", "experience_type": "public art", '
+ANSWER = ('{"projects": [{"title": "Kinetic wall", "verdict": "yes", "experience_type": "public art", '
           '"technologies": ["kinetic louvre wall"], "brand": null, "agency": "Studio X", '
           '"fabricator": null, "location": "Miami, USA", "novelty": 3, "integration": 5, '
           '"craft": 3, "participation": 3, "build_notes": "servo louvres", '
