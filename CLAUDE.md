@@ -3,6 +3,23 @@
 ## Goal
 Track how experiential agencies, brands, and retailers use integrated technology in physical experiences: activations, pop-ups, installations, retail windows, visual merchandising, museum and event work. Backfill roughly two years of examples, then produce a weekly digest.
 
+## Roadmap
+Status: done / next / later. Update this at the end of every stage. Change the order only with my approval.
+
+1. Ingest: RSS feeds into SQLite, deduped by URL. (done)
+2a. Triage: Haiku yes/maybe/no on title and summary. (done)
+2b. Classify: full-text fetch, Sonnet extracts projects with credits, scores, build notes, image_url. Roundups split into projects. (done)
+3. Digest: weekly self-contained HTML page. Top projects, worth a look, leads, source health. (next)
+4. Prompt v4: fix the known issues logged in CLAUDE.md plus anything found while reading the first digest. One reclassify pass. (later)
+5. Scheduling and hosting: push to GitHub, GitHub Actions runs ingest + triage + classify daily and the digest weekly, API key stored as a GitHub secret, digest published on GitHub Pages. Must solve database persistence between runs, since each Actions run starts on a fresh machine. (later)
+6. Backfill: about two years of history. Sources: site sitemaps (BizBash, Creative Review, The Drum, Designboom), award winner lists (Cannes Lions Brand Experience & Activation, Ex Awards, Clios, D&AD). Estimate cost before running. (later)
+7. Archive browser: one page of all projects, searchable and filterable by technology tag, experience type, agency, fabricator, year. (later)
+8. Trends: group free-form technology tags into clusters, chart tag frequency over time, flag rising tags in the weekly digest. Needs the backfill first. (later)
+
+Ideas not yet scheduled:
+- Per-project images for roundups (inline images instead of one og:image per article)
+- Sources with no RSS: agency case-study pages, Instagram (blocked for scraping; manual only)
+
 ## What counts
 Any physical experience where technology drives the experience beyond set dressing. Examples include kinetic sculpture, dynamic lighting, projection mapping, computer vision, games, interactive activities, touch screens, sensors, robotics, AR/VR, generative visuals. This list is NOT exhaustive. Never filter by a fixed category list.
 
