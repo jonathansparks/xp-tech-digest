@@ -25,6 +25,13 @@ Python, SQLite, Claude API for classification. Scheduled runs via GitHub Actions
 - Build in small stages. Each stage must run on its own before the next starts.
 - Digest: summary-only entries are leads, not scored projects. Entries classified from the feed summary (`articles.basis = 'feed_summary'`) appear in the digest as leads to follow up, without scores, and are never ranked alongside projects read in full.
 
+## Working style
+- In plan mode, end every plan with: assumptions you made, what could break, and what you would test to prove it works. Include at least one test that could fail.
+- Before running anything on the full dataset, run a small sample that includes the hardest case and show the raw results.
+- When reporting results, flag anything that looks wrong rather than summarizing it as success.
+- List any choices you made that I didn't ask for.
+- At the end of each stage: record decisions in CLAUDE.md, commit, and tell me it's a good point to clear context.
+
 ## Scheduling
 - Ingest runs daily: Designboom feeds hold only their newest 10 items and Designboom publishes faster than that, so a weekly ingest would miss posts.
 - The digest stays weekly.
