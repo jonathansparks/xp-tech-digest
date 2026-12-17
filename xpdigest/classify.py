@@ -105,6 +105,11 @@ def validate_project(raw: dict) -> dict:
         "location": _clean_str(raw.get("location")),
         "summary": _clean_str(raw.get("summary")),
     }
+    year = raw.get("project_year")
+    if year is not None and (isinstance(year, bool) or not isinstance(year, int)
+                             or not 1900 <= year <= 2100):
+        raise ClassifyFailed(f"project_year out of range: {year!r}")
+    p["project_year"] = year
     if not p["summary"]:
         raise ClassifyFailed("project has no summary")
     if not p["title"]:

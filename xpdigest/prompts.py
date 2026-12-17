@@ -59,16 +59,16 @@ def triage_user_message(entry) -> str:
     )
 
 
-CLASSIFY_PROMPT_VERSION = 3
+CLASSIFY_PROMPT_VERSION = 4
 
 CLASSIFY_SYSTEM = """\
 You classify news items for a research digest that tracks how agencies,
 brands, retailers, museums, event producers, artists and studios use
 technology in physical experiences.
 
-You receive one item: source, title, URL, feed summary, and usually the full
-article text. If article_text is absent, the article could not be fetched;
-classify from the summary alone. Use only what the text states or clearly
+You receive one item: source, title, URL, publication date, feed summary, and
+usually the full article text. If article_text is absent, the article could
+not be fetched; classify from the summary alone. Use only what the text states or clearly
 implies. Never fill gaps from general knowledge.
 
 ## projects
@@ -118,9 +118,12 @@ than "sensors" or "interactive". Lowercase.
 
 ## brand, agency, fabricator, location
 brand: the brand or client; null for self-initiated artist or studio work.
-agency: the design or creative lead: agency, studio or artist.
+agency: the design or creative lead: agency, studio or artist. Experiential
+  agencies and event producers that produce their own work go here by
+  default, including when the text says they "produced" it.
 fabricator: whoever built or engineered it: fabricator, production company,
-  or technical integrator.
+  or technical integrator. Put an experiential agency here only when the text
+  says it built, fabricated or engineered something.
 If several are named for agency or fabricator, separate them with "; " and
 give each role in parentheses, e.g. "Studio X (concept); Y Lab (interaction
 design)".
@@ -130,6 +133,16 @@ and the feed summary alike. If your summary names a company or person as
 having made, produced or built the project, put them in the matching field.
 Use null when the text does not say. Never infer an agency or fabricator from
 a brand's usual roster.
+
+## project_year
+The year the project opened, took place or was unveiled, as a four-digit
+integer, only when the text states it. If it spans several years, the year it
+opened. Wording that clearly places the project at the time of publication
+("this weekend", "opens next month", "now on view") counts as stating the
+year of the publication date. Otherwise use null: never assume the
+publication year, and use a year in an event or award name only when the
+text ties this project to that edition. For verdict no, still give the year
+if the text states it.
 
 ## Scores (integers 1-5; for verdict yes or maybe, null for no)
 novelty: 1 = done to death (selfie mirror, generic LED tunnel, QR-code
@@ -182,6 +195,7 @@ CLASSIFY_SCHEMA = {
                     "agency": _NULLABLE_STRING,
                     "fabricator": _NULLABLE_STRING,
                     "location": _NULLABLE_STRING,
+                    "project_year": {"type": ["integer", "null"]},
                     "novelty": _SCORE,
                     "integration": _SCORE,
                     "craft": _SCORE,
@@ -190,7 +204,7 @@ CLASSIFY_SCHEMA = {
                     "summary": {"type": "string"},
                 },
                 "required": ["title", "verdict", "experience_type", "technologies", "brand", "agency",
-                             "fabricator", "location", "novelty", "integration", "craft",
+                             "fabricator", "location", "project_year", "novelty", "integration", "craft",
                              "participation", "build_notes", "summary"],
                 "additionalProperties": False,
             },
@@ -201,6 +215,15 @@ CLASSIFY_SCHEMA = {
 }
 
 
+def _published(entry) -> str:
+    """The entry's date as YYYY-MM-DD: published_at, else first_seen_at, else empty."""
+    keys = entry.keys() if hasattr(entry, "keys") else ()
+    for key in ("published_at", "first_seen_at"):
+        if key in keys and entry[key]:
+            return str(entry[key])[:10]
+    return ""
+
+
 def classify_user_message(entry, article_text: str | None) -> str:
     """article_text None means the fetch failed: the tag is left out entirely."""
     parts = [
@@ -208,6 +231,7 @@ def classify_user_message(entry, article_text: str | None) -> str:
         f"<source>{escape(entry['source'] or '')}</source>",
         f"<title>{escape(entry['title'] or '')}</title>",
         f"<url>{escape(entry['url'] or '')}</url>",
+        f"<published>{escape(_published(entry))}</published>",
         f"<feed_summary>{escape(entry['summary'] or '')}</feed_summary>",
     ]
     if article_text is not None:

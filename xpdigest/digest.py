@@ -19,6 +19,7 @@ from xpdigest import db
 ROOT = Path(__file__).resolve().parent.parent
 DIGESTS_DIR = ROOT / "digests"
 FEEDS_FILE = ROOT / "feeds.toml"
+PER_ARTICLE_CAP = 3  # cards one article may fill in a section; the rest fold into one line
 
 
 # ---------- data ----------
@@ -39,6 +40,22 @@ def rank_key(p: dict) -> tuple:
     craft ranks below 1), then newest article."""
     total = sum(p[k] or 0 for k in ("novelty", "integration", "participation"))
     return (-total, -(p["craft"] or 0), -p["date"].timestamp())
+
+
+def cap_per_article(ranked: list[dict], cap: int = PER_ARTICLE_CAP) -> list[dict]:
+    """Keep at most cap projects per article, in rank order. The rest are attached to that
+    article's highest-ranked card as p["more"], so a big roundup can't fill the section."""
+    shown, first_card, count = [], {}, {}
+    for p in ranked:
+        eid = p["entry_id"]
+        count[eid] = count.get(eid, 0) + 1
+        if count[eid] <= cap:
+            p["more"] = []
+            shown.append(p)
+            first_card.setdefault(eid, p)
+        else:
+            first_card[eid]["more"].append(p)
+    return shown
 
 
 def load(conn: sqlite3.Connection, since: datetime, until: datetime) -> dict:
@@ -64,10 +81,10 @@ def load(conn: sqlite3.Connection, since: datetime, until: datetime) -> dict:
                      source=e["source"], date=entry_date(e))
             projects.append(p)
 
-    top = sorted((p for p in projects if p["verdict"] == "yes" and p["basis"] == "full_text"),
-                 key=rank_key)
-    worth = sorted((p for p in projects if p["verdict"] == "maybe" and p["basis"] == "full_text"),
-                   key=rank_key)
+    top = cap_per_article(sorted(
+        (p for p in projects if p["verdict"] == "yes" and p["basis"] == "full_text"), key=rank_key))
+    worth = cap_per_article(sorted(
+        (p for p in projects if p["verdict"] == "maybe" and p["basis"] == "full_text"), key=rank_key))
 
     lead_ids = {p["entry_id"] for p in projects
                 if p["basis"] == "feed_summary" and p["verdict"] in ("yes", "maybe")}
@@ -122,7 +139,8 @@ nav a { margin-right:1rem; font-size:.9rem; }
 .chips { display:flex; flex-wrap:wrap; gap:.35rem; margin:.5rem 0; padding:0; list-style:none; }
 .chips li { background:var(--chip); border-radius:999px; padding:.1rem .6rem; font:.8rem/1.6 system-ui, sans-serif; }
 .scores { display:flex; flex-wrap:wrap; gap:.4rem 1rem; font:.85rem system-ui, sans-serif; margin:.5rem 0; }
-.build { font-size:.9rem; }
+.build, .more { font-size:.9rem; }
+.more { border-top:1px solid var(--line); padding-top:.5rem; color:var(--muted); }
 table { border-collapse:collapse; width:100%; font:.9rem system-ui, sans-serif; }
 th, td { text-align:left; padding:.35rem .5rem; border-bottom:1px solid var(--line); }
 td.n, th.n { text-align:right; }
@@ -146,7 +164,8 @@ def render_card(p: dict) -> str:
 
     credits = [(label, p[key]) for label, key in (
         ("Brand", "brand"), ("Agency", "agency"), ("Fabricator", "fabricator"),
-        ("Location", "location"), ("Type", "experience_type")) if p[key]]
+        ("Location", "location"), ("Year", "project_year"), ("Type", "experience_type"))
+        if p.get(key)]
     if credits:
         parts.append('<p class="credits">' + " · ".join(
             f"{label}: <b>{esc(v)}</b>" for label, v in credits) + "</p>")
@@ -167,11 +186,20 @@ def render_card(p: dict) -> str:
         parts.append(f'<p class="build"><b>Build:</b> {esc(p["build_notes"])}</p>')
 
     link = safe_url(p["url"])
+    more = p.get("more") or []
+    if more:
+        parts.append(f'<p class="more">+{len(more)} more from this article: '
+                     + "; ".join(esc(m["title"] or "Untitled project") for m in more) + "</p>")
     source = esc(p["source"])
     parts.append(f'<p class="meta">{p["date"]:%d %b %Y} · '
                  + (f'<a href="{link}">{source}</a>' if link else source) + "</p>")
     parts.append("</article>")
     return "\n".join(parts)
+
+
+def _count(cards: list[dict]) -> int:
+    """Projects in a section, folded ones included."""
+    return sum(1 + len(p.get("more") or []) for p in cards)
 
 
 def render(data: dict, since: datetime, until: datetime, week: str,
@@ -218,7 +246,8 @@ def render(data: dict, since: datetime, until: datetime, week: str,
 <main>
 <h1>XP Tech Digest {esc(week)}</h1>
 <p class="meta">Articles dated {since:%d %b %Y} to {until:%d %b %Y}.
-{len(data["top"])} top projects, {len(data["worth"])} worth a look, {len(data["leads"])} leads.</p>
+{_count(data["top"])} top projects, {_count(data["worth"])} worth a look, {len(data["leads"])} leads.
+At most {PER_ARTICLE_CAP} cards per article in each section; the rest are listed on its first card.</p>
 <nav><a href="#top">Top projects</a><a href="#worth">Worth a look</a><a href="#leads">Leads</a><a href="#health">Source health</a></nav>
 
 <h2 id="top">Top projects</h2>
@@ -266,7 +295,8 @@ def main() -> None:
     out = Path(args.out) if args.out else DIGESTS_DIR / f"{week}.html"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page, encoding="utf-8")
-    print(f"Top projects: {len(data['top'])}, worth a look: {len(data['worth'])}, "
+    print(f"Top projects: {_count(data['top'])} ({len(data['top'])} cards), "
+          f"worth a look: {_count(data['worth'])} ({len(data['worth'])} cards), "
           f"leads: {len(data['leads'])}, sources: {len(data['health'])}")
     print(f"Wrote {out.resolve()}")
 

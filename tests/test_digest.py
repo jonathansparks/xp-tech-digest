@@ -17,7 +17,7 @@ def project(title, verdict="yes", n=3, i=3, c=3, p=3, **extra):
     scored = verdict != "no"
     return {"title": title, "verdict": verdict, "experience_type": "pop-up" if scored else None,
             "technologies": ["projection mapping"] if scored else [], "brand": None,
-            "agency": None, "fabricator": None, "location": None,
+            "agency": None, "fabricator": None, "location": None, "project_year": None,
             "novelty": n if scored else None, "integration": i if scored else None,
             "craft": c if scored else None, "participation": p if scored else None,
             "build_notes": None, "summary": f"{title} summary. Second sentence.", **extra}
@@ -160,3 +160,24 @@ def test_text_is_escaped_and_bad_links_dropped(conn):
     assert "<script>" not in page
     assert "&lt;script&gt;" in page and "A &amp; B" in page
     assert not re.search(r'href="javascript', page, re.I)
+
+
+# ---------- per-article cap ----------
+
+def test_roundup_capped_at_three_cards_rest_folded_into_first(conn):
+    add(conn, "https://x/roundup", [project(f"R{k}", n=5 - k % 3) for k in range(6)])
+    add(conn, "https://x/single", [project("Solo", n=1)])
+    data = load(conn, SINCE, UNTIL)
+    from collections import Counter
+    assert max(Counter(p["entry_id"] for p in data["top"]).values()) <= 3
+    assert len(data["top"]) == 4  # 3 from the roundup + Solo
+    first = data["top"][0]
+    assert first["title"] in ("R0", "R3") and len(first["more"]) == 3
+    page = render(data, SINCE, UNTIL, "2026-W51")
+    assert "+3 more from this article" in page
+    assert "7 top projects" in page  # header counts folded projects too
+
+
+def test_year_shown_on_card(conn):
+    add(conn, "https://x/a", [project("Dated", project_year=2025)])
+    assert "Year: <b>2025</b>" in render(load(conn, SINCE, UNTIL), SINCE, UNTIL, "w")

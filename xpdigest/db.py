@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS projects (
     agency          TEXT,
     fabricator      TEXT,
     location        TEXT,
+    project_year    INTEGER,
     novelty         INTEGER CHECK (novelty BETWEEN 1 AND 5),
     integration     INTEGER CHECK (integration BETWEEN 1 AND 5),
     craft           INTEGER CHECK (craft BETWEEN 1 AND 5),
@@ -82,6 +83,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
     project_cols = {r["name"] for r in conn.execute("PRAGMA table_info(projects)")}
     if "title" not in project_cols:  # prompt v3
         conn.execute("ALTER TABLE projects ADD COLUMN title TEXT")
+        conn.commit()
+    if "project_year" not in project_cols:  # prompt v4
+        conn.execute("ALTER TABLE projects ADD COLUMN project_year INTEGER")
         conn.commit()
 
 
@@ -128,7 +132,7 @@ def insert_triage(conn: sqlite3.Connection, entry_id: int, result: dict,
 
 
 PROJECT_FIELDS = ("title", "verdict", "experience_type", "technologies", "brand", "agency", "fabricator",
-                  "location", "novelty", "integration", "craft", "participation",
+                  "location", "project_year", "novelty", "integration", "craft", "participation",
                   "build_notes", "summary")
 
 

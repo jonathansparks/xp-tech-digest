@@ -10,8 +10,8 @@ Status: done / next / later. Update this at the end of every stage. Change the o
 2a. Triage: Haiku yes/maybe/no on title and summary. (done)
 2b. Classify: full-text fetch, Sonnet extracts projects with credits, scores, build notes, image_url. Roundups split into projects. (done)
 3. Digest: weekly self-contained HTML page. Top projects, worth a look, leads, source health. (done)
-4. Prompt v4: fix the known issues logged in CLAUDE.md plus anything found while reading the first digest. One reclassify pass. (next)
-5. Scheduling and hosting: push to GitHub, GitHub Actions runs ingest + triage + classify daily and the digest weekly, API key stored as a GitHub secret, digest published on GitHub Pages. Must solve database persistence between runs, since each Actions run starts on a fresh machine. (later)
+4. Prompt v4: fix the known issues logged in CLAUDE.md plus anything found while reading the first digest. One reclassify pass. (done)
+5. Scheduling and hosting: push to GitHub, GitHub Actions runs ingest + triage + classify daily and the digest weekly, API key stored as a GitHub secret, digest published on GitHub Pages. Must solve database persistence between runs, since each Actions run starts on a fresh machine. (next)
 6. Backfill: about two years of history. Sources: site sitemaps (BizBash, Creative Review, The Drum, Designboom), award winner lists (Cannes Lions Brand Experience & Activation, Ex Awards, Clios, D&AD). Estimate cost before running. (later)
 7. Archive browser: one page of all projects, searchable and filterable by technology tag, experience type, agency, fabricator, year. (later)
 8. Trends: group free-form technology tags into clusters, chart tag frequency over time, flag rising tags in the weekly digest. Needs the backfill first. (later)
@@ -20,9 +20,13 @@ Ideas not yet scheduled:
 - Per-project images for roundups (inline images instead of one og:image per article)
 - Sources with no RSS: agency case-study pages, Instagram (blocked for scraping; manual only)
 
-## Known issues for prompt v4
-- Agencies that produce their own work (NRG, GPJ, Inkling) are sometimes put in fabricator. Rule: put them in agency by default; fabricator only when the text explicitly says they built, fabricated or engineered something. Example: T-Mobile Formula 1 Garage has NRG as fabricator and no agency.
-- Wider than the line above: 9 yes/maybe projects in the first digest (2026-12-17) have a fabricator but no agency, e.g. Matrix Food For Soft (Gradient Experience), Maybelline Girl Grip (Events by 210), Samsung CES 2026 tunnel venue, Upfront with Amazon Canada (Makers Inc). Low priority: it doesn't matter much whether credit goes to the actual fabricator or to an agency that subcontracted the build. The thing to fix is the empty agency field when the text names who produced the work.
+## Known issues
+Resolved in prompt v4 (2026-12-17): yes/maybe projects with a fabricator but no agency went from 9 to 6. Upfront with Amazon Canada (Makers Inc) and Maybelline Girl Grip (Events by 210) now credit the agency.
+
+Open:
+- T-Mobile Formula 1 Garage still has NRG as fabricator and no agency; Matrix Food For Soft and Samsung CES may move between runs. Left as is by decision (2026-12-17): credit edge cases aren't worth more prompt work, since the owner checks the article for any project worth following up.
+- project_year is guessed from neighbouring items in awards roundups. In entry 78 (BizBash Event Experience Awards) Teremana, Lanterns and Hyperboost get 2026 though their own write-ups give no year. Off by at most about a year; the rule asks for null.
+- Sonnet varies between runs on borderline roundup items: under v4, entry 89 (F1 Las Vegas) lost 3 maybe projects and moved 4 yes to maybe, and entry 108 lost 2 maybe projects. The prompt rules for these didn't change.
 
 Add new issues here as they're found.
 
@@ -61,8 +65,8 @@ Python, SQLite, Claude API for classification. Scheduled runs via GitHub Actions
 
 ## Sources
 Details and dated checks are in the comments in `feeds.toml`. Disabling a feed stops ingest only; entries already stored are kept. Numbers below are from prompt v3, 2026-12-17.
-- **Read in full:** BizBash (the strongest source: 12 of 24 triaged entries confirmed yes, 74 projects), Designboom (main, Art, Design, Technology), Hypebeast Art and Design, LBB Online, Retail Design Blog, VMSD (slow: the fetch needs the 60 s timeout). Event Marketer has 6 entries and none has passed triage yet; too early to judge.
-- **Summary only:** Dezeen and Dezeen Technology. Cloudflare blocks article fetches (403). Kept on because they still give leads (Dezeen Technology: 2 confirmed yes from summaries alone) and the main Dezeen feed covers architecture, where pavilions and installations are filed. Don't try to get past the block.
+- **Read in full:** BizBash (the strongest source: 12 of 24 triaged entries confirmed yes, 74 projects), Designboom (main, Art, Design, Technology), Hypebeast Art and Design, LBB Online, Retail Design Blog, Event Marketer has 6 entries and none has passed triage yet; too early to judge.
+- **Summary only:** VMSD since 2026-12-17: its robots.txt now returns a Cloudflare challenge page, so every article fetch counts as robots-disallowed (4 entries that were read in full under v3 are now leads). Kept on for leads; don't try to get past the block. Dezeen and Dezeen Technology. Cloudflare blocks article fetches (403). Kept on because they still give leads (Dezeen Technology: 2 confirmed yes from summaries alone) and the main Dezeen feed covers architecture, where pavilions and installations are filed. Don't try to get past the block.
 - **Disabled, low yield:** Muse by Clio (100 entries, 13 passed triage, all read in full, 0 confirmed yes); Dezeen Lighting (50 entries, 13 passed triage, 0 confirmed yes, all summary-only).
 - **Disabled, no access:** CreativeApplications.Net (robots.txt returns 403, which means disallow all); Derivative (no RSS feed); Creative Review and The Drum (no RSS feed; both publish sitemaps, to revisit later).
 
@@ -146,11 +150,15 @@ User message:
 ```
 Answer: `{"verdict": "yes" | "no" | "maybe", "reason": "string"}`
 
-### Prompt 2: classify (Sonnet, Stage 2b, prompt version 3)
+### Prompt 2: classify (Sonnet, Stage 2b, prompt version 4)
 v2 (2026-12-17): roundups must list every distinct work separately, never merge
 works from the same event, and include briefly mentioned items as maybe.
 v3 (2026-12-17): adds a title per project; credits are taken from anywhere in the
 item; software, apps and messaging services are no unless used inside the space.
+v4 (2026-12-17): adds project_year (stated years only, else null) and sends the
+publication date with the item;
+experiential agencies and producers go in agency by default, fabricator only when
+the text says they built, fabricated or engineered something.
 
 System:
 ```
@@ -158,9 +166,9 @@ You classify news items for a research digest that tracks how agencies,
 brands, retailers, museums, event producers, artists and studios use
 technology in physical experiences.
 
-You receive one item: source, title, URL, feed summary, and usually the full
-article text. If article_text is absent, the article could not be fetched;
-classify from the summary alone. Use only what the text states or clearly
+You receive one item: source, title, URL, publication date, feed summary, and
+usually the full article text. If article_text is absent, the article could
+not be fetched; classify from the summary alone. Use only what the text states or clearly
 implies. Never fill gaps from general knowledge.
 
 ## projects
@@ -210,9 +218,12 @@ than "sensors" or "interactive". Lowercase.
 
 ## brand, agency, fabricator, location
 brand: the brand or client; null for self-initiated artist or studio work.
-agency: the design or creative lead: agency, studio or artist.
+agency: the design or creative lead: agency, studio or artist. Experiential
+  agencies and event producers that produce their own work go here by
+  default, including when the text says they "produced" it.
 fabricator: whoever built or engineered it: fabricator, production company,
-  or technical integrator.
+  or technical integrator. Put an experiential agency here only when the text
+  says it built, fabricated or engineered something.
 If several are named for agency or fabricator, separate them with "; " and
 give each role in parentheses, e.g. "Studio X (concept); Y Lab (interaction
 design)".
@@ -222,6 +233,16 @@ and the feed summary alike. If your summary names a company or person as
 having made, produced or built the project, put them in the matching field.
 Use null when the text does not say. Never infer an agency or fabricator from
 a brand's usual roster.
+
+## project_year
+The year the project opened, took place or was unveiled, as a four-digit
+integer, only when the text states it. If it spans several years, the year it
+opened. Wording that clearly places the project at the time of publication
+("this weekend", "opens next month", "now on view") counts as stating the
+year of the publication date. Otherwise use null: never assume the
+publication year, and use a year in an event or award name only when the
+text ties this project to that edition. For verdict no, still give the year
+if the text states it.
 
 ## Scores (integers 1-5; for verdict yes or maybe, null for no)
 novelty: 1 = done to death (selfie mirror, generic LED tunnel, QR-code
@@ -254,6 +275,7 @@ User message:
 <source>…</source>
 <title>…</title>
 <url>…</url>
+<published>YYYY-MM-DD (published_at, else first_seen_at)</published>
 <feed_summary>…</feed_summary>
 <article_text>…full extracted text; tag left out when the fetch failed…</article_text>
 </item>
@@ -271,6 +293,7 @@ Answer:
       "agency": "string or null",
       "fabricator": "string or null",
       "location": "string or null",
+      "project_year": 1900-2100 or null,
       "novelty": 1-5 or null,
       "integration": 1-5 or null,
       "craft": 1-5 or null,
@@ -287,7 +310,8 @@ Built 2026-12-17. `python -m xpdigest.digest [--since YYYY-MM-DD] [--out PATH]` 
 
 ### Decisions
 - Window: `--since` (default 7 days ago) up to now. An entry's date is `published_at`, else `first_seen_at`, parsed as real datetimes so time-zone offsets compare correctly. The file is named by the ISO week of the run date, so a long `--since` run still gets this week's name and overwrites it.
-- Top projects: verdict yes, basis full_text. Ranked by novelty + integration + participation, then craft (missing craft ranks below 1), then newest article. Worth a look: verdict maybe, basis full_text, same order. No cap on either section.
+- Top projects: verdict yes, basis full_text. Ranked by novelty + integration + participation, then craft (missing craft ranks below 1), then newest article. Worth a look: verdict maybe, basis full_text, same order.
+- Per-article cap (added in Stage 4): at most 3 cards per article in each section (`PER_ARTICLE_CAP`). The rest of that article's projects are listed by title on its highest-ranked card, and still count in the header totals.
 - Leads: feed_summary entries with at least one yes or maybe project, one line per entry (title, source, link), no scores. Summary-only entries whose projects are all no are left out.
 - Source health: per source, for entries in the window: ingested, passed triage (yes or maybe), confirmed yes (at least one yes project, any basis). Sources disabled in `feeds.toml` are marked "(disabled)".
 - Empty sections show "Nothing this week." rather than disappearing.
@@ -298,4 +322,15 @@ Built 2026-12-17. `python -m xpdigest.digest [--since YYYY-MM-DD] [--out PATH]` 
 
 ### First full run (--since 2026-01-01)
 48 top projects, 43 worth a look, 9 leads, 15 sources. All 91 images loaded in Chrome; no horizontal overflow at 375 px width.
-Watch: one year-end roundup (BizBash Event Experience Awards winners, entry 78) supplies 14 of the 48 top projects. Awards roundups re-report work from earlier in the year, so a weekly digest can be dominated by old projects.
+Watch: one year-end roundup (BizBash Event Experience Awards winners, entry 78) supplies 14 of the 48 top projects. Awards roundups re-report work from earlier in the year, so a weekly digest can be dominated by old projects. Fixed in Stage 4 by the per-article cap.
+
+## Stage 4: classify prompt v4
+Done 2026-12-17. Decisions:
+- Roundup dominance is a digest change (per-article cap, see Stage 3), not a prompt change.
+- New `projects.project_year` (INTEGER, nullable; added to old databases by `db._migrate`). It is a year the text states, or the publication year when the text says "this weekend", "now on view" and so on; otherwise null. Never assumed. Checked in code: 1900-2100. Kept on verdict no.
+- The publication date (published_at, else first_seen_at) is now sent to the classifier as `<published>`.
+- For year search (Stage 7) and trends (Stage 8), fall back to the article's date when project_year is null, and show which ones are fallbacks.
+- One plain agency rule (see prompt v4); no further credit tuning (see Known issues).
+
+Full reclassify, all 84 entries on v4: $0.11 (entry 78 test) + $1.08 (other 83 entries). An earlier $0.26 sample used a draft wording and was thrown away by restoring the v3 backup. Projects: yes 50 → 47, maybe 50 → 51, no 40 → 40. project_year is null on 6 of 47 yes and 14 of 51 maybe projects. Digest (--since 2026-01-01): 46 top projects in 31 cards, 41 worth a look in 37 cards, 11 leads (was 9: the 4 VMSD entries are now summary-only).
+

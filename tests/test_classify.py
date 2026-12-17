@@ -16,6 +16,7 @@ ENTRY = {"id": 1, "source": "Test", "title": "Kinetic wall", "url": "https://exa
 
 YES = {"title": "Kinetic wall", "verdict": "yes", "experience_type": "Public Art", "technologies": ["Kinetic Flip-Dot Wall"],
        "brand": None, "agency": "Studio X", "fabricator": None, "location": "Miami, USA",
+       "project_year": 2026,
        "novelty": 4, "integration": 5, "craft": None, "participation": 2,
        "build_notes": "flip-dots; Arduino", "summary": "One. Two."}
 
@@ -231,3 +232,36 @@ def test_article_fetch_timeout_and_retry(monkeypatch, outcomes, status, n_calls)
     monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen(list(outcomes), calls))
     assert fetch.fetch_article("https://example.com/a").status == status
     assert calls == [60] * n_calls
+
+
+@pytest.mark.parametrize("year", [1850, 2200, "2025", True, 2025.0])
+def test_bad_project_year_is_rejected(year):
+    with pytest.raises(ClassifyFailed):
+        validate_project({**YES, "project_year": year})
+
+
+def test_project_year_kept_on_no_verdict_and_stored(tmp_path):
+    assert validate_project({**YES, "verdict": "no"})["project_year"] == 2026
+    assert validate_project({**YES, "project_year": None})["project_year"] is None
+    conn = _seed_classified(tmp_path, prompt_version=4, n_projects=1)
+    assert conn.execute("SELECT project_year FROM projects").fetchone()[0] == 2026
+
+
+def test_existing_database_gets_project_year_column(tmp_path):
+    import sqlite3
+    old = sqlite3.connect(tmp_path / "old.db")
+    old.execute("CREATE TABLE projects (id INTEGER PRIMARY KEY, entry_id INTEGER, title TEXT,"
+                " summary TEXT)")
+    old.commit()
+    old.close()
+    conn = db.connect(tmp_path / "old.db")
+    assert "project_year" in {r["name"] for r in conn.execute("PRAGMA table_info(projects)")}
+
+
+def test_publication_date_sent_falls_back_to_first_seen():
+    published = classify_user_message({**ENTRY, "published_at": "2026-12-03T18:07:58+00:00",
+                                       "first_seen_at": "2026-12-05T00:00:00+00:00"}, None)
+    assert "<published>2026-12-03</published>" in published
+    seen = classify_user_message({**ENTRY, "published_at": None,
+                                  "first_seen_at": "2026-12-05T00:00:00+00:00"}, None)
+    assert "<published>2026-12-05</published>" in seen

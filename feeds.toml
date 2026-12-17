@@ -20,6 +20,8 @@ name = "Retail Design Blog"
 url = "https://retaildesignblog.net/feed/"
 enabled = true
 
+# Summary only since 2026-12-17: robots.txt now returns a Cloudflare challenge
+# page, so the fetcher treats every article as disallowed. Kept on for leads.
 [[feed]]
 name = "VMSD"
 url = "https://www.vmsd.com/feed"
