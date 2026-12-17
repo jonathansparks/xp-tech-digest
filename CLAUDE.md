@@ -9,8 +9,8 @@ Status: done / next / later. Update this at the end of every stage. Change the o
 1. Ingest: RSS feeds into SQLite, deduped by URL. (done)
 2a. Triage: Haiku yes/maybe/no on title and summary. (done)
 2b. Classify: full-text fetch, Sonnet extracts projects with credits, scores, build notes, image_url. Roundups split into projects. (done)
-3. Digest: weekly self-contained HTML page. Top projects, worth a look, leads, source health. (next)
-4. Prompt v4: fix the known issues logged in CLAUDE.md plus anything found while reading the first digest. One reclassify pass. (later)
+3. Digest: weekly self-contained HTML page. Top projects, worth a look, leads, source health. (done)
+4. Prompt v4: fix the known issues logged in CLAUDE.md plus anything found while reading the first digest. One reclassify pass. (next)
 5. Scheduling and hosting: push to GitHub, GitHub Actions runs ingest + triage + classify daily and the digest weekly, API key stored as a GitHub secret, digest published on GitHub Pages. Must solve database persistence between runs, since each Actions run starts on a fresh machine. (later)
 6. Backfill: about two years of history. Sources: site sitemaps (BizBash, Creative Review, The Drum, Designboom), award winner lists (Cannes Lions Brand Experience & Activation, Ex Awards, Clios, D&AD). Estimate cost before running. (later)
 7. Archive browser: one page of all projects, searchable and filterable by technology tag, experience type, agency, fabricator, year. (later)
@@ -282,4 +282,19 @@ Answer:
 ```
 
 ## Stage 3: digest
-Not planned yet.
+Built 2026-12-17. `python -m xpdigest.digest [--since YYYY-MM-DD] [--out PATH]` writes `digests/<ISO week>.html`. Reads the database only: no API or web calls.
+
+### Decisions
+- Window: `--since` (default 7 days ago) up to now. An entry's date is `published_at`, else `first_seen_at`, parsed as real datetimes so time-zone offsets compare correctly. The file is named by the ISO week of the run date, so a long `--since` run still gets this week's name and overwrites it.
+- Top projects: verdict yes, basis full_text. Ranked by novelty + integration + participation, then craft (missing craft ranks below 1), then newest article. Worth a look: verdict maybe, basis full_text, same order. No cap on either section.
+- Leads: feed_summary entries with at least one yes or maybe project, one line per entry (title, source, link), no scores. Summary-only entries whose projects are all no are left out.
+- Source health: per source, for entries in the window: ingested, passed triage (yes or maybe), confirmed yes (at least one yes project, any basis). Sources disabled in `feeds.toml` are marked "(disabled)".
+- Empty sections show "Nothing this week." rather than disappearing.
+- Page: inline CSS, no JS, no external libraries. Images hotlinked from `image_url` with `loading="lazy"` and `referrerpolicy="no-referrer"`. All database text is HTML-escaped; links are written only for http(s) URLs.
+- Roundup projects share the article's single og:image, so the image repeats across their cards.
+- No dedupe of the same project covered by two sources.
+- `digests/` is in `.gitignore` for now; revisit at Stage 5 (GitHub Pages).
+
+### First full run (--since 2026-01-01)
+48 top projects, 43 worth a look, 9 leads, 15 sources. All 91 images loaded in Chrome; no horizontal overflow at 375 px width.
+Watch: one year-end roundup (BizBash Event Experience Awards winners, entry 78) supplies 14 of the 48 top projects. Awards roundups re-report work from earlier in the year, so a weekly digest can be dominated by old projects.
