@@ -23,6 +23,7 @@ Python, SQLite, Claude API for classification. Scheduled runs via GitHub Actions
 - Respect robots.txt.
 - Owner is new to git and Claude Code: explain what each new file does and why.
 - Build in small stages. Each stage must run on its own before the next starts.
+
 ## Scheduling
 - Ingest runs daily: Designboom feeds hold only their newest 10 items and Designboom publishes faster than that, so a weekly ingest would miss posts.
 - The digest stays weekly.
