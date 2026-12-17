@@ -23,10 +23,18 @@ Python, SQLite, Claude API for classification. Scheduled runs via GitHub Actions
 - Respect robots.txt.
 - Owner is new to git and Claude Code: explain what each new file does and why.
 - Build in small stages. Each stage must run on its own before the next starts.
+- Digest: summary-only entries are leads, not scored projects. Entries classified from the feed summary (`articles.basis = 'feed_summary'`) appear in the digest as leads to follow up, without scores, and are never ranked alongside projects read in full.
 
 ## Scheduling
 - Ingest runs daily: Designboom feeds hold only their newest 10 items and Designboom publishes faster than that, so a weekly ingest would miss posts.
 - The digest stays weekly.
+
+## Sources
+Details and dated checks are in the comments in `feeds.toml`. Disabling a feed stops ingest only; entries already stored are kept. Numbers below are from prompt v3, 2026-12-17.
+- **Read in full:** BizBash (the strongest source: 12 of 24 triaged entries confirmed yes, 74 projects), Designboom (main, Art, Design, Technology), Hypebeast Art and Design, LBB Online, Retail Design Blog, VMSD (slow: the fetch needs the 60 s timeout). Event Marketer has 6 entries and none has passed triage yet; too early to judge.
+- **Summary only:** Dezeen and Dezeen Technology. Cloudflare blocks article fetches (403). Kept on because they still give leads (Dezeen Technology: 2 confirmed yes from summaries alone) and the main Dezeen feed covers architecture, where pavilions and installations are filed. Don't try to get past the block.
+- **Disabled, low yield:** Muse by Clio (100 entries, 13 passed triage, all read in full, 0 confirmed yes); Dezeen Lighting (50 entries, 13 passed triage, 0 confirmed yes, all summary-only).
+- **Disabled, no access:** CreativeApplications.Net (robots.txt returns 403, which means disallow all); Derivative (no RSS feed); Creative Review and The Drum (no RSS feed; both publish sitemaps, to revisit later).
 
 ## Stage 2b plan
 Approved 2026-12-17. Builds on Stage 2a (Haiku triage, `triage` table, `python -m xpdigest.triage`).
@@ -243,3 +251,6 @@ Answer:
   ]
 }
 ```
+
+## Stage 3: digest
+Not planned yet.
