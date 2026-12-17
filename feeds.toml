@@ -1,5 +1,9 @@
 # Sources to pull. Add a [[feed]] block to add a source.
 # Set enabled = false to keep a source listed without fetching it.
+#
+# Order matters a little: when two feeds carry the same article, the entry is
+# credited to whichever feed comes first, so specific section feeds sit above
+# the broad main feeds.
 
 [[feed]]
 name = "Event Marketer"
@@ -7,14 +11,103 @@ url = "https://www.eventmarketer.com/feed/"
 enabled = true
 
 [[feed]]
+name = "BizBash"
+url = "https://www.bizbash.com/rss.xml"
+enabled = true
+
+[[feed]]
+name = "Retail Design Blog"
+url = "https://retaildesignblog.net/feed/"
+enabled = true
+
+[[feed]]
+name = "VMSD"
+url = "https://www.vmsd.com/feed"
+enabled = true
+
+# General feed: no experiential-only section feed exists (checked 2026-12-17;
+# ?category= and ?channel= parameters are ignored). Triage filters it.
+[[feed]]
+name = "Muse by Clio"
+url = "https://musebyclios.com/feed/"
+enabled = true
+
+# General news feed: no experiential-only feed exists (checked 2026-12-17;
+# ?category= parameters are ignored). The atom feed is used because the
+# /news/feed RSS version carries no publish dates.
+[[feed]]
+name = "LBB Online"
+url = "https://lbbonline.com/news/atom-feed"
+enabled = true
+
+# Section feeds only. The main hypebeast.com/feed is mostly fashion and
+# sneaker releases (20 items in a single day when checked).
+[[feed]]
+name = "Hypebeast Art"
+url = "https://hypebeast.com/art/feed"
+enabled = true
+
+[[feed]]
+name = "Hypebeast Design"
+url = "https://hypebeast.com/design/feed"
+enabled = true
+
+# Dezeen has no installations, interactive, retail or exhibitions tag feed
+# (all 404 on 2026-12-17). /tag/projection-mapping/feed/ works but its newest
+# post is from 2019. /design/ and /interiors/ feeds work but add little the
+# main feed doesn't, so they're left out.
+[[feed]]
+name = "Dezeen Technology"
+url = "https://www.dezeen.com/technology/feed/"
+enabled = true
+
+[[feed]]
+name = "Dezeen Lighting"
+url = "https://www.dezeen.com/tag/lighting/feed/"
+enabled = true
+
+# Kept on: the section feeds don't cover architecture, where pavilions and
+# installations are often filed (6 of 50 current items were Architecture).
+[[feed]]
 name = "Dezeen"
 url = "https://www.dezeen.com/feed/"
 enabled = true
 
+# Designboom feeds hold only the newest 10 items each.
+[[feed]]
+name = "Designboom Technology"
+url = "https://www.designboom.com/technology/feed/"
+enabled = true
+
+[[feed]]
+name = "Designboom Art"
+url = "https://www.designboom.com/art/feed/"
+enabled = true
+
+[[feed]]
+name = "Designboom Design"
+url = "https://www.designboom.com/design/feed/"
+enabled = true
+
+# Kept on: the section feeds don't cover architecture (4 of its 10 current items).
 [[feed]]
 name = "Designboom"
 url = "https://www.designboom.com/feed/"
 enabled = true
+
+# robots.txt returns 403 Forbidden (checked 2026-12-17), which counts as
+# "disallow all", so the feed at /feed/ is off limits.
+[[feed]]
+name = "CreativeApplications.Net"
+url = ""
+enabled = false
+
+# No RSS feed: /rss.xml returns an HTML page, /feed and section rss.xml 404,
+# and the homepage advertises none (checked 2026-12-17).
+[[feed]]
+name = "Derivative (TouchDesigner)"
+url = ""
+enabled = false
 
 # No public RSS feed found (checked 2026-12-15: /feed/, /rss, /rss.xml all 404).
 # Site publishes a sitemap; revisit in a later stage.

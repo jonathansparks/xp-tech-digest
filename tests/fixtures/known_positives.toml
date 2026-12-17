@@ -32,3 +32,23 @@ source = "Fixture"
 title = "Ardent Motors stand at Expo Mobilis features responsive light canopy"
 summary = "Ardent Motors' stand at this year's Expo Mobilis is topped with a canopy of 4,000 LED rods that ripple in response to visitor footfall, tracked by LiDAR sensors in the ceiling. The display was designed by Kessler Studio and built by Fabwerk."
 expect = ["yes"]
+
+# Vague teasers: they only hint at technology, so maybe is an acceptable answer.
+
+[[item]]
+source = "Fixture"
+title = "Playful installation by Studio Onda invites visitors to wake a sleeping forest"
+summary = "A playful installation in the atrium of Carrow Hall invites visitors to wander through a forest of fabric trees that slowly come alive as they pass. Studio Onda describes the piece as a conversation between people and place."
+expect = ["yes", "maybe"]
+
+[[item]]
+source = "Fixture"
+title = "Lumio's Soho pop-up turns every shopper into part of the show"
+summary = "Lifestyle brand Lumio has opened a month-long pop-up in Soho where, it promises, no two visits are the same. Shoppers who step into the central room become part of a constantly shifting display."
+expect = ["yes", "maybe"]
+
+[[item]]
+source = "Fixture"
+title = "Responsive pavilion at Harbourfront festival listens to the crowd"
+summary = "Architecture collective Field Office has built a timber pavilion for the Harbourfront festival that it says listens to the crowd and changes through the evening. The structure will tour three cities next year."
+expect = ["yes", "maybe"]

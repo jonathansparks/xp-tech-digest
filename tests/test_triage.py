@@ -56,7 +56,7 @@ def test_triaged_entries_are_not_returned_again(tmp_path):
 def test_fixtures_file_is_well_formed():
     from xpdigest.triage import load_fixtures
     items = load_fixtures()
-    assert len(items) == 5
+    assert len(items) == 8
     for item in items:
         assert item["title"] and item["summary"] and item["source"]
         assert item["expect"] and set(item["expect"]) <= {"yes", "maybe"}
