@@ -103,3 +103,71 @@ def test_prompt_in_code_matches_claude_md():
     from xpdigest.prompts import CLASSIFY_SYSTEM, TRIAGE_SYSTEM
     md = (Path(__file__).resolve().parent.parent / "CLAUDE.md").read_text(encoding="utf-8")
     assert CLASSIFY_SYSTEM in md and TRIAGE_SYSTEM in md
+
+
+def _seed_classified(tmp_path, prompt_version, n_projects=2):
+    conn = db.connect(tmp_path / "test.db")
+    db.insert_entry(conn, {"url": "https://example.com/a", "title": "T", "summary": "S",
+                           "published_at": None, "source": "Test", "feed_url": "f"})
+    db.insert_triage(conn, 1, {"verdict": "yes", "reason": "r"}, "m", 1)
+    db.insert_classification(conn, 1, basis="full_text", fetch_status="ok", image_url=None,
+                             model="old", prompt_version=prompt_version,
+                             projects=[validate_project(YES)] * n_projects)
+    conn.commit()
+    return conn
+
+
+def test_older_prompt_version_selected_only_with_reclassify(tmp_path):
+    conn = _seed_classified(tmp_path, prompt_version=1)
+    assert db.entries_needing_classification(conn) == []
+    assert len(db.entries_needing_classification(conn, reclassify_below=2)) == 1
+    assert db.entries_needing_classification(conn, reclassify_below=1) == []
+
+
+def test_reclassify_replaces_projects_and_updates_article(tmp_path):
+    conn = _seed_classified(tmp_path, prompt_version=1, n_projects=2)
+    db.insert_classification(conn, 1, basis="feed_summary", fetch_status="no_text",
+                             image_url=None, model="new", prompt_version=2,
+                             projects=[validate_project({**YES, "verdict": "maybe"})])
+    conn.commit()
+    articles = conn.execute("SELECT * FROM articles").fetchall()
+    assert len(articles) == 1
+    assert (articles[0]["prompt_version"], articles[0]["model"], articles[0]["basis"]) == (
+        2, "new", "feed_summary")
+    assert [r["verdict"] for r in conn.execute("SELECT verdict FROM projects")] == ["maybe"]
+
+
+def test_failed_reclassify_rolls_back_and_keeps_old_result(tmp_path):
+    conn = _seed_classified(tmp_path, prompt_version=1, n_projects=2)
+    bad = {**validate_project(YES), "verdict": "bogus"}  # violates the CHECK constraint
+    with pytest.raises(Exception):
+        db.insert_classification(conn, 1, basis="full_text", fetch_status="ok", image_url=None,
+                                 model="new", prompt_version=2,
+                                 projects=[validate_project(YES), bad])
+    conn.commit()
+    assert conn.execute("SELECT prompt_version FROM articles").fetchone()[0] == 1
+    assert conn.execute("SELECT COUNT(*) FROM projects").fetchone()[0] == 2
+
+
+def test_reclassify_flag_end_to_end(tmp_path, monkeypatch, capsys):
+    import sys
+    from xpdigest import classify
+    from xpdigest.fetch import ArticleFetch
+
+    _seed_classified(tmp_path, prompt_version=1, n_projects=2).close()
+    real_connect = db.connect
+    monkeypatch.setattr(db, "connect", lambda *a, **k: real_connect(tmp_path / "test.db"))
+    monkeypatch.setattr(classify, "fetch_article", lambda url: ArticleFetch("no_text", None, None))
+    client = FakeClient([json.dumps({"projects": [{**YES, "verdict": "maybe"}]})])
+    monkeypatch.setattr(classify, "make_client", lambda: client)
+
+    monkeypatch.setattr(sys, "argv", ["classify"])
+    classify.main()
+    assert "Nothing to classify" in capsys.readouterr().out
+    assert client.kwargs is None  # no API call without the flag
+
+    monkeypatch.setattr(sys, "argv", ["classify", "--reclassify"])
+    classify.main()
+    conn = real_connect(tmp_path / "test.db")
+    assert conn.execute("SELECT prompt_version FROM articles").fetchone()[0] == classify.CLASSIFY_PROMPT_VERSION
+    assert [r[0] for r in conn.execute("SELECT verdict FROM projects")] == ["maybe"]

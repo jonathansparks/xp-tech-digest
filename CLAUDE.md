@@ -59,7 +59,7 @@ Approved 2026-12-17. Builds on Stage 2a (Haiku triage, `triage` table, `python -
 - `novelty`, `integration`, `craft`, `participation`, `build_notes`, `summary`
 
 ### Command
-`python -m xpdigest.classify [--limit N] [--dry-run]`. `--dry-run` fetches one article (robots respected) and prints the full prompt without calling the API.
+`python -m xpdigest.classify [--limit N] [--entry ID ...] [--reclassify] [--dry-run]`. `--dry-run` fetches one article (robots respected) and prints the full prompt without calling the API. `--entry` limits the run to given entry ids. `--reclassify` also redoes entries whose `articles.prompt_version` is below the current `CLASSIFY_PROMPT_VERSION`, replacing their old projects rows in the same transaction; without it, classified entries are never touched.
 
 ### Report after the run
 Per source: triage yes, triage maybe, entries confirmed yes (at least one yes project), entries ending maybe or no, and total projects. Plus a list of fetch failures with their status.

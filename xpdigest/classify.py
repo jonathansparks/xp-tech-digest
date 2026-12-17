@@ -1,4 +1,5 @@
-"""Stage 2b entry point: python -m xpdigest.classify [--limit N] [--entry ID ...] [--dry-run]
+"""Stage 2b entry point:
+    python -m xpdigest.classify [--limit N] [--entry ID ...] [--reclassify] [--dry-run]
 
 Pass 2 of classification. For each entry triaged yes or maybe, fetch the article page
 (robots.txt respected), extract its main text in memory, and ask Sonnet to return one
@@ -31,6 +32,45 @@ FALLBACK_BETA = "server-side-fallback-2026-07-01"
 VERDICTS = {"yes", "no", "maybe"}
 SCORES = ("novelty", "integration", "craft", "participation")
 _EXPERIENCE_LOOKUP = {t.lower(): t for t in EXPERIENCE_TYPES}
+
+# $ per million tokens (input, output). A fallback model may answer, so price each attempt.
+PRICES = {
+    "claude-sonnet-5-5": (2.00, 10.00),
+    "claude-sonnet-5": (2.00, 10.00),
+    "claude-opus-5-5": (4.00, 20.00),
+    "claude-opus-4-8": (5.00, 25.00),
+}
+
+
+class UsageTally:
+    """Adds up tokens and cost across a run, including refused or invalid answers."""
+
+    def __init__(self):
+        self.calls = self.input_tokens = self.output_tokens = 0
+        self.cost = 0.0
+        self.unpriced = set()
+
+    def add(self, usage, model: str) -> None:
+        self.calls += 1
+        attempts = getattr(usage, "iterations", None) or [usage]
+        for a in attempts:
+            m = getattr(a, "model", None) or model
+            tokens_in = (a.input_tokens + (getattr(a, "cache_creation_input_tokens", 0) or 0)
+                         + (getattr(a, "cache_read_input_tokens", 0) or 0))
+            self.input_tokens += tokens_in
+            self.output_tokens += a.output_tokens
+            if m in PRICES:
+                price_in, price_out = PRICES[m]
+                self.cost += (tokens_in * price_in + a.output_tokens * price_out) / 1e6
+            else:
+                self.unpriced.add(m)
+
+    def summary(self) -> str:
+        text = (f"API calls: {self.calls} | input tokens: {self.input_tokens:,} | "
+                f"output tokens: {self.output_tokens:,} | cost: ${self.cost:.2f}")
+        if self.unpriced:
+            text += f" (no price for {', '.join(sorted(self.unpriced))}; not included)"
+        return text
 
 
 class ClassifyFailed(Exception):
@@ -106,9 +146,10 @@ def _answer_text(message) -> str:
     return "".join(b.text for b in message.content if b.type == "text")
 
 
-def classify_entry(client, entry, article_text: str | None,
-                   effort: str = "low") -> tuple[list[dict], str, object]:
-    """Send one item to Sonnet. Returns (validated projects, model that answered, usage)."""
+def classify_entry(client, entry, article_text: str | None, effort: str = "low",
+                   tally: UsageTally | None = None) -> tuple[list[dict], str, object]:
+    """Send one item to Sonnet. Returns (validated projects, model that answered, usage).
+    tally, if given, records the tokens even when the answer is then rejected."""
     with client.beta.messages.stream(
         model=MODEL,
         max_tokens=MAX_TOKENS,
@@ -122,6 +163,8 @@ def classify_entry(client, entry, article_text: str | None,
         fallbacks="default",
     ) as stream:
         message = stream.get_final_message()
+    if tally is not None and message.usage is not None:
+        tally.add(message.usage, message.model)
 
     if message.stop_reason == "refusal":
         category = getattr(message.stop_details, "category", None) if message.stop_details else None
@@ -191,14 +234,18 @@ def main() -> None:
     parser.add_argument("--limit", type=int, help="classify at most this many entries")
     parser.add_argument("--entry", type=int, action="append", metavar="ID",
                         help="only these entry ids (repeat for several)")
+    parser.add_argument("--reclassify", action="store_true",
+                        help="also redo entries classified with an older prompt version; "
+                             "their old projects are replaced")
     parser.add_argument("--dry-run", action="store_true",
                         help="fetch one article and print the full prompt; no API call, "
                              "nothing saved")
     args = parser.parse_args()
 
     conn = db.connect()
-    entries = db.entries_needing_classification(conn, 1 if args.dry_run else args.limit,
-                                                args.entry)
+    entries = db.entries_needing_classification(
+        conn, 1 if args.dry_run else args.limit, args.entry,
+        reclassify_below=CLASSIFY_PROMPT_VERSION if args.reclassify else None)
     if not entries:
         print("Nothing to classify.")
         return
@@ -213,14 +260,15 @@ def main() -> None:
         return
 
     client = make_client()
+    tally = UsageTally()
     failed = []
     for entry in entries:
         fetched = fetch_article(entry["url"])
         try:
-            projects, model, _usage = classify_entry(client, entry, fetched.text)
+            projects, model, _usage = classify_entry(client, entry, fetched.text, tally=tally)
         except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as exc:
             raise SystemExit(f"API key rejected: {exc.message}")
-        except (anthropic.APIError, ClassifyFailed) as exc:
+        except (anthropic.APIError, ClassifyFailed, json.JSONDecodeError) as exc:
             failed.append((entry, exc))
             print(f"\n[FAILED] #{entry['id']} {entry['title']} - {exc}")
             continue
@@ -242,6 +290,7 @@ def main() -> None:
         for entry, exc in failed:
             kind = "refused" if isinstance(exc, Refused) else "error"
             print(f"  #{entry['id']} [{kind}] {entry['title']} - {exc}")
+    print("\n" + tally.summary())
     conn.close()
 
 
