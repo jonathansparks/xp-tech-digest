@@ -1,0 +1,34 @@
+# Made-up feed items that triage should pass (yes or maybe).
+# Run them with: python -m xpdigest.triage --fixtures
+# Nothing here is saved to the database. Brand and studio names are invented.
+# expect lists the verdicts that count as a pass.
+
+[[item]]
+source = "Fixture"
+title = "Halden & Rue's holiday window lets passers-by conduct a projection-mapped snowstorm"
+summary = "Studio Varga has turned Halden & Rue's flagship windows into a projection-mapped winter scene that responds to people on the pavement. Depth cameras read hand movements, so a sweep of the arm sends drifts of snow swirling across the facade, and a raised hand calls up the northern lights."
+expect = ["yes"]
+
+[[item]]
+source = "Fixture"
+title = "Kinetic flip-dot sculpture greets visitors at Northport Design Week"
+summary = "Collective Ostra has installed a three-metre flip-dot wall in the main hall of Northport Design Week. Its 9,000 electromagnetic discs flip between black and white to redraw the silhouettes of visitors captured by an overhead camera, producing a clattering, ever-changing portrait of the crowd."
+expect = ["yes"]
+
+[[item]]
+source = "Fixture"
+title = "Fizzwell pop-up challenges shoppers to a computer-vision dance-off"
+summary = "Soft-drink brand Fizzwell has opened a two-week pop-up in a converted warehouse where visitors compete in a dance game scored by computer vision. Pose-tracking software rates each move in real time and the top scorers' avatars are projected onto a 20-metre leaderboard wall."
+expect = ["yes"]
+
+[[item]]
+source = "Fixture"
+title = "Museum of the Tides opens immersive gallery charting the North Sea"
+summary = "A new permanent gallery at the Museum of the Tides takes visitors beneath the waves through an immersive environment designed by Lumen & Field. The studio says the space reacts to how people move through it."
+expect = ["yes", "maybe"]
+
+[[item]]
+source = "Fixture"
+title = "Ardent Motors stand at Expo Mobilis features responsive light canopy"
+summary = "Ardent Motors' stand at this year's Expo Mobilis is topped with a canopy of 4,000 LED rods that ripple in response to visitor footfall, tracked by LiDAR sensors in the ceiling. The display was designed by Kessler Studio and built by Fabwerk."
+expect = ["yes"]
