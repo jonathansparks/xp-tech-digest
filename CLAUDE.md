@@ -108,7 +108,10 @@ User message:
 ```
 Answer: `{"verdict": "yes" | "no" | "maybe", "reason": "string"}`
 
-### Prompt 2: classify (Sonnet, Stage 2b, prompt version 1)
+### Prompt 2: classify (Sonnet, Stage 2b, prompt version 2)
+v2 (2026-12-17): roundups must list every distinct work separately, never merge
+works from the same event, and include briefly mentioned items as maybe.
+
 System:
 ```
 You classify news items for a research digest that tracks how agencies,
@@ -125,8 +128,12 @@ Return a list of projects. Most articles describe one project: return a list
 of one. When an article covers several distinct projects (a roundup, a
 festival guide, a list of highlights), return one entry per distinct project
 whose verdict is yes or maybe, each with its own full set of fields, and leave
-out the projects that are no. If nothing in the article is yes or maybe,
-return a list of one with verdict no that describes the article as a whole.
+out the projects that are no. List every distinct work, installation or
+activation separately, even if the article gives it only one sentence. Never
+merge two works into one project because they appeared at the same event.
+When unsure whether a briefly mentioned item involves technology, include it
+as maybe. If nothing in the article is yes or maybe, return a list of one with
+verdict no that describes the article as a whole.
 
 ## verdict
 yes: a physical, in-person experience where technology drives the experience

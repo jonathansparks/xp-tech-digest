@@ -1,5 +1,6 @@
 """SQLite storage. Dedupe is enforced by the UNIQUE constraint on url."""
 
+import json
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -26,6 +27,40 @@ CREATE TABLE IF NOT EXISTS triage (
     model          TEXT NOT NULL,
     prompt_version INTEGER NOT NULL,
     triaged_at     TEXT NOT NULL
+);
+
+-- Pass 2 (Sonnet) bookkeeping. One row per entry read in full; no row means not yet done.
+-- The article text itself is never stored.
+CREATE TABLE IF NOT EXISTS articles (
+    entry_id       INTEGER PRIMARY KEY REFERENCES entries(id),
+    basis          TEXT NOT NULL CHECK (basis IN ('full_text', 'feed_summary')),
+    fetch_status   TEXT NOT NULL
+                   CHECK (fetch_status IN ('ok', 'robots_disallowed', 'http_error', 'no_text')),
+    image_url      TEXT,
+    model          TEXT NOT NULL,
+    prompt_version INTEGER NOT NULL,
+    classified_at  TEXT NOT NULL
+);
+
+-- Pass 2 result. One row per project; a roundup article gives several rows.
+CREATE TABLE IF NOT EXISTS projects (
+    id              INTEGER PRIMARY KEY,
+    entry_id        INTEGER NOT NULL REFERENCES entries(id),
+    position        INTEGER NOT NULL,
+    verdict         TEXT NOT NULL CHECK (verdict IN ('yes', 'no', 'maybe')),
+    experience_type TEXT,
+    technologies    TEXT NOT NULL,  -- JSON list of tags
+    brand           TEXT,
+    agency          TEXT,
+    fabricator      TEXT,
+    location        TEXT,
+    novelty         INTEGER CHECK (novelty BETWEEN 1 AND 5),
+    integration     INTEGER CHECK (integration BETWEEN 1 AND 5),
+    craft           INTEGER CHECK (craft BETWEEN 1 AND 5),
+    participation   INTEGER CHECK (participation BETWEEN 1 AND 5),
+    build_notes     TEXT,
+    summary         TEXT NOT NULL,
+    UNIQUE (entry_id, position)
 );
 """
 
@@ -79,3 +114,47 @@ def insert_triage(conn: sqlite3.Connection, entry_id: int, result: dict,
         (entry_id, result["verdict"], result.get("reason"), model, prompt_version,
          datetime.now(timezone.utc).isoformat(timespec="seconds")),
     )
+
+
+PROJECT_FIELDS = ("verdict", "experience_type", "technologies", "brand", "agency", "fabricator",
+                  "location", "novelty", "integration", "craft", "participation",
+                  "build_notes", "summary")
+
+
+def entries_needing_classification(conn: sqlite3.Connection, limit: int | None = None,
+                                   entry_ids: list[int] | None = None) -> list[sqlite3.Row]:
+    """Entries triaged yes or maybe that have no articles row yet, oldest first.
+    entry_ids narrows the choice to those entries (still only unprocessed yes/maybe ones)."""
+    sql = """SELECT e.*, t.verdict AS triage_verdict FROM entries e
+             JOIN triage t ON t.entry_id = e.id
+             LEFT JOIN articles a ON a.entry_id = e.id
+             WHERE t.verdict IN ('yes', 'maybe') AND a.entry_id IS NULL"""
+    params: list = []
+    if entry_ids:
+        sql += f" AND e.id IN ({','.join('?' * len(entry_ids))})"
+        params += entry_ids
+    sql += " ORDER BY e.id"
+    if limit is not None:
+        sql += " LIMIT ?"
+        params.append(limit)
+    return conn.execute(sql, params).fetchall()
+
+
+def insert_classification(conn: sqlite3.Connection, entry_id: int, *, basis: str,
+                          fetch_status: str, image_url: str | None, model: str,
+                          prompt_version: int, projects: list[dict]) -> None:
+    """Store one articles row and its projects rows. Caller commits."""
+    conn.execute(
+        """INSERT INTO articles (entry_id, basis, fetch_status, image_url, model,
+                                 prompt_version, classified_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (entry_id, basis, fetch_status, image_url, model, prompt_version,
+         datetime.now(timezone.utc).isoformat(timespec="seconds")),
+    )
+    for position, p in enumerate(projects):
+        values = [json.dumps(p[f]) if f == "technologies" else p[f] for f in PROJECT_FIELDS]
+        conn.execute(
+            f"""INSERT INTO projects (entry_id, position, {', '.join(PROJECT_FIELDS)})
+                VALUES (?, ?, {', '.join('?' * len(PROJECT_FIELDS))})""",
+            (entry_id, position, *values),
+        )

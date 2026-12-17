@@ -1,4 +1,4 @@
-"""Fetch and parse one RSS/Atom feed, respecting robots.txt."""
+"""Fetch RSS/Atom feeds and article pages, respecting robots.txt and crawl-delay."""
 
 import html
 import re
@@ -6,10 +6,13 @@ import time
 import urllib.error
 import urllib.request
 import urllib.robotparser
+from dataclasses import dataclass
 from datetime import datetime, timezone
-from urllib.parse import urlsplit
+from html.parser import HTMLParser
+from urllib.parse import urljoin, urlsplit
 
 import feedparser
+import trafilatura
 
 from xpdigest.urls import normalize_url
 
@@ -97,3 +100,64 @@ def fetch_feed(name: str, feed_url: str) -> list[dict]:
             }
         )
     return entries
+
+
+# --- Article pages (Stage 2b) ---------------------------------------------------------
+
+MIN_TEXT_CHARS = 200  # less than this after extraction counts as "no usable text"
+
+
+class _OgImageParser(HTMLParser):
+    """Finds the first <meta property="og:image" content="..."> in a page."""
+
+    def __init__(self):
+        super().__init__()
+        self.image = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag != "meta" or self.image:
+            return
+        a = dict(attrs)
+        if (a.get("property") or a.get("name") or "").lower() == "og:image" and a.get("content"):
+            self.image = a["content"].strip()
+
+
+@dataclass
+class ArticleFetch:
+    status: str             # ok / robots_disallowed / http_error / no_text
+    text: str | None        # extracted main text; kept in memory only, never stored
+    image_url: str | None   # og:image, made absolute
+
+
+def og_image(page_html: str, page_url: str) -> str | None:
+    parser = _OgImageParser()
+    try:
+        parser.feed(page_html)
+    except Exception:
+        return None
+    return urljoin(page_url, parser.image) if parser.image else None
+
+
+def fetch_article(url: str) -> ArticleFetch:
+    """Download one article page (robots.txt and crawl-delay respected) and extract its
+    main text and og:image. Never raises for fetch problems: the status says what happened."""
+    rp = _robots_for(url)
+    if not rp.can_fetch(USER_AGENT, url):
+        return ArticleFetch("robots_disallowed", None, None)
+    _wait_for_crawl_delay(url, rp)
+
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            charset = resp.headers.get_content_charset() or "utf-8"
+            page_html = resp.read().decode(charset, errors="replace")
+            final_url = resp.geturl()
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return ArticleFetch("http_error", None, None)
+
+    image = og_image(page_html, final_url)
+    text = trafilatura.extract(page_html, url=final_url, include_comments=False,
+                               include_tables=True, favor_recall=True)
+    if not text or len(text.strip()) < MIN_TEXT_CHARS:
+        return ArticleFetch("no_text", None, image)
+    return ArticleFetch("ok", text.strip(), image)
