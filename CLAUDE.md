@@ -22,6 +22,7 @@ Ideas not yet scheduled:
 
 ## Known issues for prompt v4
 - Agencies that produce their own work (NRG, GPJ, Inkling) are sometimes put in fabricator. Rule: put them in agency by default; fabricator only when the text explicitly says they built, fabricated or engineered something. Example: T-Mobile Formula 1 Garage has NRG as fabricator and no agency.
+- Wider than the line above: 9 yes/maybe projects in the first digest (2026-12-17) have a fabricator but no agency, e.g. Matrix Food For Soft (Gradient Experience), Maybelline Girl Grip (Events by 210), Samsung CES 2026 tunnel venue, Upfront with Amazon Canada (Makers Inc). Low priority: it doesn't matter much whether credit goes to the actual fabricator or to an agency that subcontracted the build. The thing to fix is the empty agency field when the text names who produced the work.
 
 Add new issues here as they're found.
 
