@@ -631,6 +631,18 @@ INSERT INTO "feed_checks" VALUES(9,'2026-12-18T16:31:30+00:00','Designboom Techn
 INSERT INTO "feed_checks" VALUES(10,'2026-12-18T16:31:31+00:00','Designboom Art','ok',NULL,10,4);
 INSERT INTO "feed_checks" VALUES(11,'2026-12-18T16:31:32+00:00','Designboom Design','ok',NULL,10,1);
 INSERT INTO "feed_checks" VALUES(12,'2026-12-18T16:31:33+00:00','Designboom','ok',NULL,10,3);
+INSERT INTO "feed_checks" VALUES(13,'2026-12-18T16:33:17+00:00','Event Marketer','ok',NULL,5,0);
+INSERT INTO "feed_checks" VALUES(14,'2026-12-18T16:33:18+00:00','BizBash','ok',NULL,50,0);
+INSERT INTO "feed_checks" VALUES(15,'2026-12-18T16:33:20+00:00','Retail Design Blog','ok',NULL,10,0);
+INSERT INTO "feed_checks" VALUES(16,'2026-12-18T16:33:20+00:00','VMSD','failed','RuntimeError: HTTP 415 from https://www.vmsd.com/feed',NULL,NULL);
+INSERT INTO "feed_checks" VALUES(17,'2026-12-18T16:33:20+00:00','Hypebeast Art','ok',NULL,16,0);
+INSERT INTO "feed_checks" VALUES(18,'2026-12-18T16:33:20+00:00','Hypebeast Design','ok',NULL,16,0);
+INSERT INTO "feed_checks" VALUES(19,'2026-12-18T16:33:21+00:00','Dezeen Technology','ok',NULL,50,0);
+INSERT INTO "feed_checks" VALUES(20,'2026-12-18T16:33:22+00:00','Dezeen','ok',NULL,50,0);
+INSERT INTO "feed_checks" VALUES(21,'2026-12-18T16:33:22+00:00','Designboom Technology','ok',NULL,10,0);
+INSERT INTO "feed_checks" VALUES(22,'2026-12-18T16:33:23+00:00','Designboom Art','ok',NULL,10,0);
+INSERT INTO "feed_checks" VALUES(23,'2026-12-18T16:33:24+00:00','Designboom Design','ok',NULL,10,0);
+INSERT INTO "feed_checks" VALUES(24,'2026-12-18T16:33:24+00:00','Designboom','ok',NULL,10,0);
 CREATE TABLE projects (
     id              INTEGER PRIMARY KEY,
     entry_id        INTEGER NOT NULL REFERENCES entries(id),
