@@ -6,6 +6,11 @@ name: Network probe
 
 on:
   workflow_dispatch:
+    inputs:
+      backfill:
+        description: "Check the Stage 6 backfill sources instead of the feeds"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,7 +39,7 @@ jobs:
         run: python -m xpdigest.sync restore datastore/xpdigest.sql
 
       - name: Probe sources
-        run: python -m xpdigest.probe --out probe.md
+        run: python -m xpdigest.probe --out probe.md ${{ inputs.backfill && '--backfill' || '' }}
 
       - uses: actions/upload-artifact@v5
         with:
