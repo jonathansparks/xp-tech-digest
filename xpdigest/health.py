@@ -51,7 +51,7 @@ def find_flags(conn: sqlite3.Connection, feeds: list[str], now: datetime | None 
                          f"(latest: {checks[0]['error']})")
 
         seen = [_ts(r[0]) for r in conn.execute(
-            "SELECT first_seen_at FROM entries WHERE source = ?", (source,))]
+            "SELECT first_seen_at FROM entries WHERE source = ? AND origin = 'feed'", (source,))]
         first_check = conn.execute("SELECT MIN(checked_at) FROM feed_checks WHERE source = ?",
                                    (source,)).fetchone()[0]
         # Only judge quietness once the feed has been checked for QUIET_DAYS.
@@ -63,7 +63,8 @@ def find_flags(conn: sqlite3.Connection, feeds: list[str], now: datetime | None 
 
         fetches = conn.execute(
             """SELECT a.fetch_status FROM articles a JOIN entries e ON e.id = a.entry_id
-               WHERE e.source = ? ORDER BY a.classified_at DESC, a.entry_id DESC""",
+               WHERE e.source = ? AND e.origin = 'feed'
+               ORDER BY a.classified_at DESC, a.entry_id DESC""",
             (source,)).fetchall()
         recent, earlier = fetches[:FETCH_FAIL_RUNS], fetches[FETCH_FAIL_RUNS:]
         if (len(recent) == FETCH_FAIL_RUNS and all(r[0] != "ok" for r in recent)
@@ -87,21 +88,24 @@ def report(conn: sqlite3.Connection, feeds: list[str], flags: list[str],
     today = now.date().isoformat()
     week_ago = (now - timedelta(days=7)).isoformat()
     spent_today = conn.execute("SELECT COALESCE(SUM(cost), 0) FROM api_spend "
-                               "WHERE substr(at, 1, 10) = ?", (today,)).fetchone()[0]
-    spent_week = conn.execute("SELECT COALESCE(SUM(cost), 0) FROM api_spend WHERE at >= ?",
-                              (week_ago,)).fetchone()[0]
+                               "WHERE substr(at, 1, 10) = ? AND pool = 'daily'", (today,)).fetchone()[0]
+    spent_week = conn.execute("SELECT COALESCE(SUM(cost), 0) FROM api_spend "
+                              "WHERE at >= ? AND pool = 'daily'", (week_ago,)).fetchone()[0]
+    backfill_week = conn.execute("SELECT COALESCE(SUM(cost), 0) FROM api_spend "
+                                 "WHERE at >= ? AND pool = 'backfill'", (week_ago,)).fetchone()[0]
     lines = ["## Source health", ""]
     if flags:
         lines += ["### Needs a look", ""] + [f"- {f}" for f in flags] + [""]
     else:
         lines += ["No flags.", ""]
-    lines += [f"API spend: ${spent_today:.2f} today (UTC), ${spent_week:.2f} in the last 7 days.",
+    lines += [f"API spend (daily run): ${spent_today:.2f} today (UTC), ${spent_week:.2f} in the "
+              f"last 7 days. Backfill: ${backfill_week:.2f} in the last 7 days.",
               "", "| Source | Last feed check | New entries, last 7 days |", "|---|---|---|"]
     for source in feeds:
         last = conn.execute("SELECT status, seen, new FROM feed_checks WHERE source = ? "
                             "ORDER BY id DESC LIMIT 1", (source,)).fetchone()
         new_week = sum(1 for r in conn.execute(
-            "SELECT first_seen_at FROM entries WHERE source = ?", (source,))
+            "SELECT first_seen_at FROM entries WHERE source = ? AND origin = 'feed'", (source,))
             if _ts(r[0]) >= now - timedelta(days=7))
         state = "-" if last is None else (
             "failed" if last["status"] == "failed" else f"ok ({last['seen']} seen, {last['new']} new)")

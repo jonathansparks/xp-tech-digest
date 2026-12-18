@@ -15,8 +15,11 @@ CREATE TABLE IF NOT EXISTS entries (
     summary       TEXT,
     published_at  TEXT,
     source        TEXT NOT NULL,
-    feed_url      TEXT NOT NULL,
-    first_seen_at TEXT NOT NULL
+    feed_url      TEXT NOT NULL,    -- for backfill entries: the sitemap or list they came from
+    first_seen_at TEXT NOT NULL,
+    -- Stage 6: 'feed' (daily ingest) or 'backfill' (sitemaps and hand-picked URLs).
+    -- Backfill entries never appear in the digest or the daily triage and classify steps.
+    origin        TEXT NOT NULL DEFAULT 'feed' CHECK (origin IN ('feed', 'backfill'))
 );
 
 -- Pass 1 (Haiku) result. One row per entry; no row means not yet triaged.
@@ -26,7 +29,11 @@ CREATE TABLE IF NOT EXISTS triage (
     reason         TEXT,
     model          TEXT NOT NULL,
     prompt_version INTEGER NOT NULL,
-    triaged_at     TEXT NOT NULL
+    triaged_at     TEXT NOT NULL,
+    -- Stage 6: what the verdict was based on. feed_summary: title and feed summary (daily);
+    -- url: the URL path only (backfill); rule: a fixed rule, no model call (backfill).
+    basis          TEXT NOT NULL DEFAULT 'feed_summary'
+                   CHECK (basis IN ('feed_summary', 'url', 'rule'))
 );
 
 -- Pass 2 (Sonnet) bookkeeping. One row per entry read in full; no row means not yet done.
@@ -72,7 +79,9 @@ CREATE TABLE IF NOT EXISTS api_spend (
     step     TEXT NOT NULL,      -- triage / classify
     entry_id INTEGER,
     model    TEXT NOT NULL,
-    cost     REAL NOT NULL       -- US dollars
+    cost     REAL NOT NULL,      -- US dollars
+    pool     TEXT NOT NULL DEFAULT 'daily',  -- Stage 6: 'daily' or 'backfill'; separate limits
+    stage    TEXT                -- Stage 6: backfill stage (bizbash / designboom), else null
 );
 
 -- Stage 5: one row per feed per ingest run, for the source health check.
@@ -95,6 +104,30 @@ CREATE TABLE IF NOT EXISTS failures (
     last_error TEXT,
     last_at    TEXT NOT NULL,
     PRIMARY KEY (entry_id, step)
+);
+
+-- Stage 6: one row per Message Batch sent for backfill classification. reserved is the
+-- worst-case cost counted against the limits until the results are collected and the
+-- real cost is recorded in api_spend.
+CREATE TABLE IF NOT EXISTS batches (
+    id           TEXT PRIMARY KEY,   -- the API's batch id (msgbatch_...)
+    stage        TEXT NOT NULL,
+    submitted_at TEXT NOT NULL,
+    items        INTEGER NOT NULL,
+    reserved     REAL NOT NULL,
+    status       TEXT NOT NULL CHECK (status IN ('open', 'collected')),
+    collected_at TEXT
+);
+
+-- Stage 6: one row per backfill entry sent in a batch. The article text is not stored:
+-- if an item has to be redone, the page is fetched again.
+CREATE TABLE IF NOT EXISTS batch_items (
+    entry_id   INTEGER PRIMARY KEY REFERENCES entries(id),
+    batch_id   TEXT NOT NULL REFERENCES batches(id),
+    max_tokens INTEGER NOT NULL,
+    image_url  TEXT,
+    status     TEXT NOT NULL
+               CHECK (status IN ('submitted', 'done', 'retry_sync', 'requeue', 'set_aside'))
 );
 """
 
@@ -121,14 +154,24 @@ def _migrate(conn: sqlite3.Connection) -> None:
     if "project_year" not in project_cols:  # prompt v4
         conn.execute("ALTER TABLE projects ADD COLUMN project_year INTEGER")
         conn.commit()
+    # Stage 6 columns. ALTER TABLE can't add a CHECK to an existing table, so old databases
+    # get the column without it; the code only ever writes the allowed values.
+    for table, column, ddl in (
+            ("entries", "origin", "TEXT NOT NULL DEFAULT 'feed'"),
+            ("triage", "basis", "TEXT NOT NULL DEFAULT 'feed_summary'"),
+            ("api_spend", "pool", "TEXT NOT NULL DEFAULT 'daily'"),
+            ("api_spend", "stage", "TEXT")):
+        if column not in {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+            conn.commit()
 
 
 def insert_entry(conn: sqlite3.Connection, entry: dict) -> bool:
     """Insert one entry. Returns True if it was new, False if the URL already existed."""
     cur = conn.execute(
         """INSERT OR IGNORE INTO entries
-           (url, title, summary, published_at, source, feed_url, first_seen_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+           (url, title, summary, published_at, source, feed_url, first_seen_at, origin)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             entry["url"],
             entry.get("title"),
@@ -137,6 +180,7 @@ def insert_entry(conn: sqlite3.Connection, entry: dict) -> bool:
             entry["source"],
             entry["feed_url"],
             datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            entry.get("origin", "feed"),
         ),
     )
     return cur.rowcount == 1
@@ -178,11 +222,11 @@ def _not_given_up(step: str) -> str:
 
 
 def entries_needing_triage(conn: sqlite3.Connection, limit: int | None = None) -> list[sqlite3.Row]:
-    """Entries with no triage row yet, oldest first. Entries set aside after repeated
-    failures are left out."""
+    """Feed entries with no triage row yet, oldest first. Entries set aside after repeated
+    failures are left out. Backfill entries are triaged by xpdigest.backfill instead."""
     sql = f"""SELECT e.* FROM entries e
              LEFT JOIN triage t ON t.entry_id = e.id
-             WHERE t.entry_id IS NULL AND {_not_given_up('triage')}
+             WHERE t.entry_id IS NULL AND e.origin = 'feed' AND {_not_given_up('triage')}
              ORDER BY e.id"""
     params: tuple = ()
     if limit is not None:
@@ -192,12 +236,13 @@ def entries_needing_triage(conn: sqlite3.Connection, limit: int | None = None) -
 
 
 def insert_triage(conn: sqlite3.Connection, entry_id: int, result: dict,
-                  model: str, prompt_version: int) -> None:
+                  model: str, prompt_version: int, basis: str = "feed_summary") -> None:
     conn.execute(
-        """INSERT INTO triage (entry_id, verdict, reason, model, prompt_version, triaged_at)
-           VALUES (?, ?, ?, ?, ?, ?)""",
+        """INSERT INTO triage (entry_id, verdict, reason, model, prompt_version, triaged_at,
+                               basis)
+           VALUES (?, ?, ?, ?, ?, ?, ?)""",
         (entry_id, result["verdict"], result.get("reason"), model, prompt_version,
-         datetime.now(timezone.utc).isoformat(timespec="seconds")),
+         datetime.now(timezone.utc).isoformat(timespec="seconds"), basis),
     )
 
 
@@ -209,13 +254,14 @@ PROJECT_FIELDS = ("title", "verdict", "experience_type", "technologies", "brand"
 def entries_needing_classification(conn: sqlite3.Connection, limit: int | None = None,
                                    entry_ids: list[int] | None = None,
                                    reclassify_below: int | None = None) -> list[sqlite3.Row]:
-    """Entries triaged yes or maybe that have no articles row yet, oldest first.
+    """Feed entries triaged yes or maybe that have no articles row yet, oldest first.
+    Backfill entries are never returned, even by id: they go through xpdigest.backfill.
     reclassify_below: also pick entries whose articles row came from an older prompt
     version than this. entry_ids narrows the choice to those entries."""
     sql = """SELECT e.*, t.verdict AS triage_verdict FROM entries e
              JOIN triage t ON t.entry_id = e.id
              LEFT JOIN articles a ON a.entry_id = e.id
-             WHERE t.verdict IN ('yes', 'maybe')"""
+             WHERE t.verdict IN ('yes', 'maybe') AND e.origin = 'feed'"""
     params: list = []
     if reclassify_below is not None:
         sql += " AND (a.entry_id IS NULL OR a.prompt_version < ?)"

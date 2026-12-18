@@ -59,12 +59,14 @@ def cap_per_article(ranked: list[dict], cap: int = PER_ARTICLE_CAP) -> list[dict
 
 
 def load(conn: sqlite3.Connection, since: datetime, until: datetime) -> dict:
-    """Everything the page needs for entries dated in [since, until)."""
+    """Everything the page needs for feed entries dated in [since, until). Backfill
+    entries (Stage 6) are old work and never appear in a weekly digest."""
     entries = [e for e in conn.execute(
         """SELECT e.*, t.verdict AS triage_verdict, a.basis, a.image_url
            FROM entries e
            LEFT JOIN triage t ON t.entry_id = e.id
-           LEFT JOIN articles a ON a.entry_id = e.id""")
+           LEFT JOIN articles a ON a.entry_id = e.id
+           WHERE e.origin = 'feed'""")
         if since <= entry_date(e) < until]
     by_id = {e["id"]: e for e in entries}
 

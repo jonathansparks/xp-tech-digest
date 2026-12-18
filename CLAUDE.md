@@ -35,6 +35,13 @@ Open:
   owner an email. No flags have been raised yet, so no issue exists.
 - `actions/deploy-pages@v4` and `actions/upload-pages-artifact@v4` give Node.js 20 deprecation
   warnings. GitHub forces them to run on Node 24 for now. Update them when newer versions come out.
+- Classify v4 can merge a festival article into one project instead of one per work. Seen in
+  the Stage 6 sample (2026-12-18): Designboom's Noor Riyadh 2025 light festival came back as
+  a single "Noor Riyadh 2025 light festival" project.
+- Billing errors (insufficient credits) are treated like ordinary API failures: they count
+  toward the 2-failure set-aside, and a run where every call fails can still exit
+  successfully. Auto-refill is on for now. Fix later: stop the run on credit errors, don't
+  count them as entry failures, exit non-zero.
 
 Add new issues here as they're found.
 

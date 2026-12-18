@@ -95,9 +95,11 @@ def _today() -> str:
 class Budget:
     """Tracks spend for one step of one run and enforces the daily limit."""
 
-    def __init__(self, conn: sqlite3.Connection, step: str, limit: float | None = None):
+    def __init__(self, conn: sqlite3.Connection, step: str, limit: float | None = None,
+                 pool: str = "daily"):
         self.conn = conn
         self.step = step
+        self.pool = pool  # Stage 6: 'daily' and 'backfill' spend are counted separately
         self.limit = daily_limit() if limit is None else limit
         self.calls = self.input_tokens = self.output_tokens = 0
         self.cost = 0.0  # this run, this step
@@ -105,8 +107,8 @@ class Budget:
 
     def spent_today(self) -> float:
         row = self.conn.execute(
-            "SELECT COALESCE(SUM(cost), 0) FROM api_spend WHERE substr(at, 1, 10) = ?",
-            (_today(),)).fetchone()
+            "SELECT COALESCE(SUM(cost), 0) FROM api_spend WHERE substr(at, 1, 10) = ? "
+            "AND pool = ?", (_today(), self.pool)).fetchone()
         return row[0]
 
     def check(self, worst: float) -> None:
@@ -130,9 +132,9 @@ class Budget:
             self.output_tokens += a.output_tokens
         self.cost += cost
         self.conn.execute(
-            "INSERT INTO api_spend (at, step, entry_id, model, cost) VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO api_spend (at, step, entry_id, model, cost, pool) VALUES (?, ?, ?, ?, ?, ?)",
             (datetime.now(timezone.utc).isoformat(timespec="seconds"), self.step, entry_id,
-             model, cost))
+             model, cost, self.pool))
         self.conn.commit()
         return cost
 
