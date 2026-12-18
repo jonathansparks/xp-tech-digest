@@ -16,6 +16,9 @@ from datetime import datetime, timezone
 
 LIMIT_ENV = "XPD_DAILY_LIMIT_USD"
 DEFAULT_LIMIT = 1.00
+# Stage 6: the backfill's own limit per UTC day, separate from the daily run's.
+BACKFILL_LIMIT_ENV = "XPD_BACKFILL_LIMIT_USD"
+BACKFILL_DEFAULT_LIMIT = 10.00
 
 # $ per million tokens (input, output), from platform.claude.com model pages, 2026-12-18.
 # Haiku's price applies to prompts up to 100k tokens; triage prompts are far smaller.
@@ -75,17 +78,25 @@ def usage_cost(usage, model: str) -> tuple[float, set[str]]:
     return total, unpriced
 
 
-def daily_limit() -> float:
-    raw = os.environ.get(LIMIT_ENV, "").strip()
+def _dollars_from_env(name: str, default: float) -> float:
+    raw = os.environ.get(name, "").strip()
     if not raw:
-        return DEFAULT_LIMIT
+        return default
     try:
         value = float(raw)
     except ValueError:
-        raise SystemExit(f"{LIMIT_ENV} must be a number of dollars, got {raw!r}")
+        raise SystemExit(f"{name} must be a number of dollars, got {raw!r}")
     if value < 0:
-        raise SystemExit(f"{LIMIT_ENV} can't be negative, got {raw!r}")
+        raise SystemExit(f"{name} can't be negative, got {raw!r}")
     return value
+
+
+def daily_limit() -> float:
+    return _dollars_from_env(LIMIT_ENV, DEFAULT_LIMIT)
+
+
+def backfill_daily_limit() -> float:
+    return _dollars_from_env(BACKFILL_LIMIT_ENV, BACKFILL_DEFAULT_LIMIT)
 
 
 def _today() -> str:
@@ -96,11 +107,14 @@ class Budget:
     """Tracks spend for one step of one run and enforces the daily limit."""
 
     def __init__(self, conn: sqlite3.Connection, step: str, limit: float | None = None,
-                 pool: str = "daily"):
+                 pool: str = "daily", stage: str | None = None):
         self.conn = conn
         self.step = step
         self.pool = pool  # Stage 6: 'daily' and 'backfill' spend are counted separately
-        self.limit = daily_limit() if limit is None else limit
+        self.stage = stage  # Stage 6: backfill stage, for its lifetime cap
+        if limit is None:
+            limit = backfill_daily_limit() if pool == "backfill" else daily_limit()
+        self.limit = limit
         self.calls = self.input_tokens = self.output_tokens = 0
         self.cost = 0.0  # this run, this step
         self.unpriced: set[str] = set()
@@ -132,9 +146,10 @@ class Budget:
             self.output_tokens += a.output_tokens
         self.cost += cost
         self.conn.execute(
-            "INSERT INTO api_spend (at, step, entry_id, model, cost, pool) VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO api_spend (at, step, entry_id, model, cost, pool, stage) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
             (datetime.now(timezone.utc).isoformat(timespec="seconds"), self.step, entry_id,
-             model, cost, self.pool))
+             model, cost, self.pool, self.stage))
         self.conn.commit()
         return cost
 

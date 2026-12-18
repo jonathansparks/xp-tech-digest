@@ -38,17 +38,21 @@ class TriageFailed(Exception):
     """The model answered but gave no usable verdict. The entry is left for the next run."""
 
 
-def triage_entry(client, entry, budget: Budget | None = None) -> dict:
+def triage_entry(client, entry, budget: Budget | None = None, *, system: str = TRIAGE_SYSTEM,
+                 user_message: str | None = None) -> dict:
     """Send one entry to the model. Returns {"verdict": ..., "reason": ...}.
-    budget, if given, is checked before the call and records its cost."""
-    user_message = triage_user_message(entry)
+    budget, if given, is checked before the call and records its cost.
+    system and user_message default to the feed triage prompt; the backfill (Stage 6)
+    passes the URL-only prompt instead."""
+    if user_message is None:
+        user_message = triage_user_message(entry)
     if budget is not None:
-        budget.check(worst_case(estimate_tokens(TRIAGE_SYSTEM, user_message), MAX_TOKENS,
+        budget.check(worst_case(estimate_tokens(system, user_message), MAX_TOKENS,
                                 MODEL, fallback=False))
     response = client.messages.create(
         model=MODEL,
         max_tokens=MAX_TOKENS,
-        system=TRIAGE_SYSTEM,
+        system=system,
         messages=[{"role": "user", "content": user_message}],
         output_config={
             "effort": "low",

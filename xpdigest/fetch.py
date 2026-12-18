@@ -22,6 +22,10 @@ SUMMARY_MAX = 500
 _robots_cache: dict[str, urllib.robotparser.RobotFileParser] = {}
 _last_hit: dict[str, float] = {}
 
+# Seconds to wait between requests to the same host even when robots.txt sets no
+# crawl-delay. 0 for the daily run (a few pages a day); the backfill sets it to 2 (Stage 6).
+MIN_HOST_DELAY = 0.0
+
 
 class RobotsDisallowed(Exception):
     pass
@@ -55,7 +59,7 @@ def _robots_for(url: str) -> urllib.robotparser.RobotFileParser:
 
 def _wait_for_crawl_delay(url: str, rp: urllib.robotparser.RobotFileParser) -> None:
     host = urlsplit(url).netloc
-    delay = rp.crawl_delay(USER_AGENT) or 0
+    delay = max(rp.crawl_delay(USER_AGENT) or 0, MIN_HOST_DELAY)
     elapsed = time.monotonic() - _last_hit.get(host, float("-inf"))
     if elapsed < delay:
         time.sleep(delay - elapsed)
@@ -116,19 +120,47 @@ ARTICLE_RETRIES = 1   # one more try after a timeout, dropped connection or 5xx
 RETRY_PAUSE = 5       # seconds to wait before retrying
 
 
-class _OgImageParser(HTMLParser):
-    """Finds the first <meta property="og:image" content="..."> in a page."""
+_META_NAMES = ("og:image", "og:title", "og:description", "description",
+               "twitter:title", "twitter:description", "article:published_time",
+               "parsely-pub-date", "datepublished")
+
+
+class _MetaParser(HTMLParser):
+    """Collects the first value of each <meta> tag in _META_NAMES, plus the <title>.
+    A real HTML parser, so quotes and apostrophes inside content="..." are handled."""
 
     def __init__(self):
         super().__init__()
-        self.image = None
+        self.meta: dict[str, str] = {}
+        self._in_title = False
+        self.title = ""
 
     def handle_starttag(self, tag, attrs):
-        if tag != "meta" or self.image:
+        if tag == "title":
+            self._in_title = True
+        if tag != "meta":
             return
         a = dict(attrs)
-        if (a.get("property") or a.get("name") or "").lower() == "og:image" and a.get("content"):
-            self.image = a["content"].strip()
+        key = (a.get("property") or a.get("name") or a.get("itemprop") or "").lower()
+        if key in _META_NAMES and a.get("content") and key not in self.meta:
+            self.meta[key] = a["content"].strip()
+
+    def handle_endtag(self, tag):
+        if tag == "title":
+            self._in_title = False
+
+    def handle_data(self, data):
+        if self._in_title:
+            self.title += data
+
+
+@dataclass
+class PageMeta:
+    """What a page says about itself. Used by the backfill (Stage 6) in place of a feed's
+    title, summary and date. Short fields only: never the article text."""
+    title: str | None = None
+    description: str | None = None
+    published_at: str | None = None
 
 
 @dataclass
@@ -136,15 +168,35 @@ class ArticleFetch:
     status: str             # ok / robots_disallowed / http_error / no_text
     text: str | None        # extracted main text; kept in memory only, never stored
     image_url: str | None   # og:image, made absolute
+    meta: PageMeta | None = None  # filled whenever the page was downloaded
 
 
-def og_image(page_html: str, page_url: str) -> str | None:
-    parser = _OgImageParser()
+def _parse_meta(page_html: str) -> _MetaParser:
+    parser = _MetaParser()
     try:
         parser.feed(page_html)
     except Exception:
-        return None
-    return urljoin(page_url, parser.image) if parser.image else None
+        pass
+    return parser
+
+
+def og_image(page_html: str, page_url: str) -> str | None:
+    image = _parse_meta(page_html).meta.get("og:image")
+    return urljoin(page_url, image) if image else None
+
+
+def page_meta(page_html: str) -> PageMeta:
+    p = _parse_meta(page_html)
+    m = p.meta
+    title = m.get("og:title") or m.get("twitter:title") or p.title.strip() or None
+    description = m.get("og:description") or m.get("description") or m.get("twitter:description")
+    published = m.get("article:published_time") or m.get("parsely-pub-date") or m.get("datepublished")
+    if not published:
+        found = re.search(r'"datePublished"\s*:\s*"([^"]+)"', page_html)
+        published = found.group(1) if found else None
+    return PageMeta(title=html.unescape(title) if title else None,
+                    description=_clean_summary(description) if description else None,
+                    published_at=published)
 
 
 def _is_retryable(exc: Exception) -> bool:
@@ -186,8 +238,9 @@ def fetch_article(url: str) -> ArticleFetch:
     page_html, final_url = page
 
     image = og_image(page_html, final_url)
+    meta = page_meta(page_html)
     text = trafilatura.extract(page_html, url=final_url, include_comments=False,
                                include_tables=True, favor_recall=True)
     if not text or len(text.strip()) < MIN_TEXT_CHARS:
-        return ArticleFetch("no_text", None, image)
-    return ArticleFetch("ok", text.strip(), image)
+        return ArticleFetch("no_text", None, image, meta)
+    return ArticleFetch("ok", text.strip(), image, meta)

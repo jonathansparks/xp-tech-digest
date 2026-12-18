@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS entries (
     first_seen_at TEXT NOT NULL,
     -- Stage 6: 'feed' (daily ingest) or 'backfill' (sitemaps and hand-picked URLs).
     -- Backfill entries never appear in the digest or the daily triage and classify steps.
-    origin        TEXT NOT NULL DEFAULT 'feed' CHECK (origin IN ('feed', 'backfill'))
+    origin        TEXT NOT NULL DEFAULT 'feed' CHECK (origin IN ('feed', 'backfill')),
+    backfill_stage TEXT               -- Stage 6: bizbash / designboom; null for feed entries
 );
 
 -- Pass 1 (Haiku) result. One row per entry; no row means not yet triaged.
@@ -158,6 +159,7 @@ def _migrate(conn: sqlite3.Connection) -> None:
     # get the column without it; the code only ever writes the allowed values.
     for table, column, ddl in (
             ("entries", "origin", "TEXT NOT NULL DEFAULT 'feed'"),
+            ("entries", "backfill_stage", "TEXT"),
             ("triage", "basis", "TEXT NOT NULL DEFAULT 'feed_summary'"),
             ("api_spend", "pool", "TEXT NOT NULL DEFAULT 'daily'"),
             ("api_spend", "stage", "TEXT")):
@@ -170,8 +172,9 @@ def insert_entry(conn: sqlite3.Connection, entry: dict) -> bool:
     """Insert one entry. Returns True if it was new, False if the URL already existed."""
     cur = conn.execute(
         """INSERT OR IGNORE INTO entries
-           (url, title, summary, published_at, source, feed_url, first_seen_at, origin)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+           (url, title, summary, published_at, source, feed_url, first_seen_at, origin,
+            backfill_stage)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             entry["url"],
             entry.get("title"),
@@ -181,6 +184,7 @@ def insert_entry(conn: sqlite3.Connection, entry: dict) -> bool:
             entry["feed_url"],
             datetime.now(timezone.utc).isoformat(timespec="seconds"),
             entry.get("origin", "feed"),
+            entry.get("backfill_stage"),
         ),
     )
     return cur.rowcount == 1

@@ -1,6 +1,7 @@
 """Prompts sent to the Claude API. Bump a *_PROMPT_VERSION whenever its prompt text changes,
 so stored results record which wording produced them."""
 
+from urllib.parse import unquote, urlsplit
 from xml.sax.saxutils import escape
 
 TRIAGE_PROMPT_VERSION = 1
@@ -46,6 +47,41 @@ TRIAGE_SCHEMA = {
     "required": ["verdict", "reason"],
     "additionalProperties": False,
 }
+
+
+# --- Stage 6: backfill triage from the URL alone -------------------------------------------
+# Sitemaps give a URL and a date, no title or summary. This is the triage prompt above with
+# one paragraph changed. Tested 2026-12-18 on the 451 feed entries already stored: it passed
+# 21 of the 23 entries with a confirmed yes project (feed triage passed all 23).
+
+TRIAGE_URL_PROMPT_VERSION = 1
+
+_FEED_PARAGRAPH = """You see only the source, title and a short feed summary. Decide whether the
+full article is worth reading."""
+_URL_PARAGRAPH = """You see only the source, the publication date and the article's URL path,
+which usually holds the section and a shortened headline. There is no title
+or summary. Decide whether the full article is worth reading. URL slugs drop
+words, so judge what the article is likely about. Roundups, festival guides
+and awards winners lists count as maybe when they could include such
+experiences."""
+assert TRIAGE_SYSTEM.count(_FEED_PARAGRAPH) == 1
+TRIAGE_URL_SYSTEM = TRIAGE_SYSTEM.replace(_FEED_PARAGRAPH, _URL_PARAGRAPH)
+
+
+def url_path_words(url: str) -> str:
+    """The URL path as words: "event-tech/new-tools-for-2026" -> "event tech/new tools for 2026"."""
+    path = unquote(urlsplit(url).path)
+    return path.strip("/").replace("-", " ").replace("_", " ")
+
+
+def triage_url_message(entry) -> str:
+    return (
+        "<item>\n"
+        f"<source>{escape(entry['source'] or '')}</source>\n"
+        f"<published>{escape((entry['published_at'] or '')[:10])}</published>\n"
+        f"<url_path>{escape(url_path_words(entry['url']))}</url_path>\n"
+        "</item>"
+    )
 
 
 def triage_user_message(entry) -> str:
