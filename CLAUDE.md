@@ -11,8 +11,8 @@ Status: done / next / later. Update this at the end of every stage. Change the o
 2b. Classify: full-text fetch, Sonnet extracts projects with credits, scores, build notes, image_url. Roundups split into projects. (done)
 3. Digest: weekly self-contained HTML page. Top projects, worth a look, leads, source health. (done)
 4. Prompt v4: fix the known issues logged in CLAUDE.md plus anything found while reading the first digest. One reclassify pass. (done)
-5. Scheduling and hosting: push to GitHub, GitHub Actions runs ingest + triage + classify daily and the digest weekly, API key stored as a GitHub secret, digest published on GitHub Pages. Must solve database persistence between runs, since each Actions run starts on a fresh machine. (next)
-6. Backfill: about two years of history. Sources: site sitemaps (BizBash, Creative Review, The Drum, Designboom), award winner lists (Cannes Lions Brand Experience & Activation, Ex Awards, Clios, D&AD). Estimate cost before running. (later)
+5. Scheduling and hosting: push to GitHub, GitHub Actions runs ingest + triage + classify daily and the digest weekly, API key stored as a GitHub secret, digest published on GitHub Pages. Must solve database persistence between runs, since each Actions run starts on a fresh machine. (done)
+6. Backfill: about two years of history. Sources: site sitemaps (BizBash, Creative Review, The Drum, Designboom), award winner lists (Cannes Lions Brand Experience & Activation, Ex Awards, Clios, D&AD). Estimate cost before running. (next)
 7. Archive browser: one page of all projects, searchable and filterable by technology tag, experience type, agency, fabricator, year. (later)
 8. Trends: group free-form technology tags into clusters, chart tag frequency over time, flag rising tags in the weekly digest. Needs the backfill first. (later)
 
@@ -27,6 +27,14 @@ Open:
 - T-Mobile Formula 1 Garage still has NRG as fabricator and no agency; Matrix Food For Soft and Samsung CES may move between runs. Left as is by decision (2026-12-17): credit edge cases aren't worth more prompt work, since the owner checks the article for any project worth following up.
 - project_year is guessed from neighbouring items in awards roundups. In entry 78 (BizBash Event Experience Awards) Teremana, Lanterns and Hyperboost get 2026 though their own write-ups give no year. Off by at most about a year; the rule asks for null.
 - Sonnet varies between runs on borderline roundup items: under v4, entry 89 (F1 Las Vegas) lost 3 maybe projects and moved 4 yes to maybe, and entry 108 lost 2 maybe projects. The prompt rules for these didn't change.
+
+- VMSD's feed returned HTTP 415 on the second Actions run of 2026-12-18, two minutes after
+  working on the first. Possibly rate limiting or a bot check. The health check flags it if it
+  fails 3 runs in a row.
+- Untested: whether the "Source health" issue, opened by the workflow's bot account, sends the
+  owner an email. No flags have been raised yet, so no issue exists.
+- `actions/deploy-pages@v4` and `actions/upload-pages-artifact@v4` give Node.js 20 deprecation
+  warnings. GitHub forces them to run on Node 24 for now. Update them when newer versions come out.
 
 Add new issues here as they're found.
 
@@ -43,7 +51,7 @@ Tag technologies freely and specifically (e.g. "LiDAR presence tracking", "kinet
 - Participation: does the visitor act, or just watch?
 
 ## Stack
-Python, SQLite, Claude API for classification. Scheduled runs via GitHub Actions later (see Scheduling).
+Python, SQLite, Claude API for classification. Scheduled runs on GitHub Actions (see Stage 5).
 
 ## Rules
 - Store links, summaries, metadata. Never store full article text.
@@ -65,10 +73,11 @@ Python, SQLite, Claude API for classification. Scheduled runs via GitHub Actions
 
 ## Sources
 Details and dated checks are in the comments in `feeds.toml`. Disabling a feed stops ingest only; entries already stored are kept. Numbers below are from prompt v3, 2026-12-17.
-- **Read in full:** BizBash (the strongest source: 12 of 24 triaged entries confirmed yes, 74 projects), Designboom (main, Art, Design, Technology), Hypebeast Art and Design, LBB Online, Retail Design Blog, Event Marketer has 6 entries and none has passed triage yet; too early to judge.
-- **Summary only:** VMSD since 2026-12-17: its robots.txt now returns a Cloudflare challenge page, so every article fetch counts as robots-disallowed (4 entries that were read in full under v3 are now leads). Kept on for leads; don't try to get past the block. Dezeen and Dezeen Technology. Cloudflare blocks article fetches (403). Kept on because they still give leads (Dezeen Technology: 2 confirmed yes from summaries alone) and the main Dezeen feed covers architecture, where pavilions and installations are filed. Don't try to get past the block.
+- **Read in full:** BizBash (the strongest source: 12 of 24 triaged entries confirmed yes, 74 projects), Designboom (main, Art, Design, Technology), Hypebeast Art and Design, Retail Design Blog, Event Marketer has 6 entries and none has passed triage yet; too early to judge.
+- **VMSD:** its robots.txt returned a Cloudflare challenge page on 2026-12-17, so 4 entries are stored as summary-only leads. On 2026-12-18 robots.txt and article fetches worked again from both the home connection and GitHub Actions. Those 4 entries were not reclassified. Don't try to get past any block.
+- **Summary only:** Dezeen and Dezeen Technology. Cloudflare blocks article fetches (403). Kept on because they still give leads (Dezeen Technology: 2 confirmed yes from summaries alone) and the main Dezeen feed covers architecture, where pavilions and installations are filed. Don't try to get past the block.
 - **Disabled, low yield:** Muse by Clio (100 entries, 13 passed triage, all read in full, 0 confirmed yes); Dezeen Lighting (50 entries, 13 passed triage, 0 confirmed yes, all summary-only).
-- **Disabled, no access:** CreativeApplications.Net (robots.txt returns 403, which means disallow all); Derivative (no RSS feed); Creative Review and The Drum (no RSS feed; both publish sitemaps, to revisit later).
+- **Disabled, no access:** LBB Online (2026-12-18: feed and articles return 403 to GitHub Actions machines but work from home; low yield, 20 entries and 1 confirmed yes); CreativeApplications.Net (robots.txt returns 403, which means disallow all); Derivative (no RSS feed); Creative Review and The Drum (no RSS feed; both publish sitemaps, to revisit later).
 
 ## Stage 2b plan
 Approved 2026-12-17. Builds on Stage 2a (Haiku triage, `triage` table, `python -m xpdigest.triage`).
@@ -334,3 +343,21 @@ Done 2026-12-17. Decisions:
 
 Full reclassify, all 84 entries on v4: $0.11 (entry 78 test) + $1.08 (other 83 entries). An earlier $0.26 sample used a draft wording and was thrown away by restoring the v3 backup. Projects: yes 50 → 47, maybe 50 → 51, no 40 → 40. project_year is null on 6 of 47 yes and 14 of 51 maybe projects. Digest (--since 2026-01-01): 46 top projects in 31 cards, 41 worth a look in 37 cards, 11 leads (was 9: the 4 VMSD entries are now summary-only).
 
+## Stage 5: scheduling and hosting
+Done 2026-12-18. Repo: github.com/jonathansparks/xp-tech-digest (public). Digest: https://jonathansparks.github.io/xp-tech-digest/
+
+### Decisions
+- Public repo. Pages needs no paid plan. The code, CLAUDE.md, `feeds.toml`, the history and the database on the `data` branch, including the publishers' feed summaries, are visible to anyone. Commits use the owner's GitHub noreply email; the history was rewritten before the first push.
+- Database persistence: `data` branch (an orphan branch: no code history) holds `xpdigest.sql`, the database as SQL text (`xpdigest/sync.py`). Git stores only changed lines, so each day adds just the new rows. Each run restores the database at the start, saves it at the end even when a step failed, and pushes normally (never a force push). Export is refused if it has fewer entries than the saved copy, so a failed restore can't wipe the data. The save step is skipped when the restore failed.
+- No overlapping runs: `concurrency: group: pipeline, cancel-in-progress: false`. Tested 2026-12-18: the second run waited and started after the first finished, including its Pages deploy.
+- The `data` copy is the master. Local `python -m xpdigest.sync pull` rebuilds the local database (the old file is kept as `.db.bak`). Don't run ingest, triage or classify locally once the schedule is on.
+- One workflow, `daily.yml`: 06:00 UTC daily. Digest and Pages deploy on Sundays (ISO weeks end on Sunday, so the file name matches the week covered), or when started by hand with `digest` ticked. Digests are committed to `data/digests/` with an `index.html` archive and published with GitHub's official Pages deploy action. `digests/` stays ignored on `main`.
+- Cost guard (`xpdigest/budget.py`): repo variable `XPD_DAILY_LIMIT_USD`, default $1.00, per UTC day across all runs. Every API call is saved in `api_spend`. Before each call: today's spend plus that call's worst case must be within the limit, otherwise the step stops cleanly with a warning and the rest waits for tomorrow. Classify worst case = Sonnet writing `max_tokens`, plus a fallback attempt at the top known rate. Classify `max_tokens` 128k → 16k (the largest answer so far, entry 78, was about 5.4k tokens). Unknown models are priced at the top rate. Owner set a monthly spend limit on the GitHub-only API key in the Anthropic Console as a backstop.
+- Failures: each step after the restore can fail without stopping the run; the run is marked failed at the end, and GitHub emails the owner. An entry whose API call fails `MAX_FAILURES` (2) times is set aside (`failures` table) and can be retried with `--entry ID`.
+- Source health (`xpdigest/health.py`, after every run): flags a feed failing on 3 runs in a row, a feed with no new entries in 14 days (only once it has been watched for 14 days), a source whose last 3 article fetches failed after earlier ones worked, and set-aside entries. The report goes on the run's summary page. Flags open or update one "Source health" issue, commented when the flags change and closed when they clear. Each feed's result per run is saved in `feed_checks`.
+- `robots.txt` served as an HTML page (a bot check) counts as disallow all.
+- User-Agent: `xp-tech-digest/0.1 (+https://github.com/jonathansparks/xp-tech-digest)`.
+- Network probe (`probe.yml`, manual; `python -m xpdigest.probe` locally): on 2026-12-18 every source matched the home connection except LBB Online (403 on GitHub; disabled).
+
+### First manual run (2026-12-18, run 1)
+Ingest 27 new entries (VMSD ok). Triage 26: 1 yes, 6 maybe, 19 no, under $0.01. Classify 7 entries: $0.10, including the AWS re:Invent roundup (6 projects). Health check: no flags. Digest 2026-W51: 21 top projects (20 cards), 21 worth a look, 2 leads, published to Pages; the page loads with no broken images or horizontal overflow. Run 2, queued behind it: nothing new, $0; VMSD feed returned HTTP 415 (see Known issues).
