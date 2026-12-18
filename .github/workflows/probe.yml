@@ -36,7 +36,7 @@ jobs:
       - name: Probe sources
         run: python -m xpdigest.probe --out probe.md
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: probe
           path: probe.md

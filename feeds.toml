@@ -39,10 +39,13 @@ enabled = false
 # General news feed: no experiential-only feed exists (checked 2026-12-17;
 # ?category= parameters are ignored). The atom feed is used because the
 # /news/feed RSS version carries no publish dates.
+# Disabled 2026-12-18: the feed and article pages return HTTP 403 to GitHub Actions
+# machines (network probe), though they work from a home connection. Low yield anyway:
+# 20 entries, 2 passed triage, 1 confirmed yes project. Don't try to get past the block.
 [[feed]]
 name = "LBB Online"
 url = "https://lbbonline.com/news/atom-feed"
-enabled = true
+enabled = false
 
 # Section feeds only. The main hypebeast.com/feed is mostly fashion and
 # sneaker releases (20 items in a single day when checked).
