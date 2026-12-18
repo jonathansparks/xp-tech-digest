@@ -1,0 +1,142 @@
+# Stage 6 backfill: about two years of older articles, one stage at a time (bizbash, then
+# designboom). See xpdigest/backfill.py.
+#
+# Each run: restore the database, then discover (first run only), triage, collect finished
+# Message Batches, retry refused items, fetch pages and send one new batch; then save the
+# database to the data branch. Batches finish within 24 hours (usually under one), so the
+# next run collects them.
+#
+# Scheduled runs happen only while the repository variable XPD_BACKFILL_CRON is "on", and
+# work on the stage named in XPD_BACKFILL_STAGE. When that stage is complete, the run
+# disables this workflow itself (gh workflow disable). To start the next stage:
+#   gh workflow enable backfill.yml
+#   gh variable set XPD_BACKFILL_STAGE --body designboom
+#   gh variable set XPD_BACKFILL_CAP_DESIGNBOOM --body <dollars>
+#
+# Runs share the "pipeline" concurrency group with the daily run, so they never overlap
+# it. The 12:00 and 18:00 UTC times keep well clear of the daily 06:00 run: GitHub keeps
+# only one waiting run per group, so a long queue could cancel a waiting daily run.
+
+name: Backfill
+
+on:
+  schedule:
+    - cron: "0 12 * * *"
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: "Backfill stage"
+        type: choice
+        options: [bizbash, designboom]
+        default: bizbash
+      command:
+        description: "run = everything; collect = only store finished batches; status = report only"
+        type: choice
+        options: [run, collect, status]
+        default: run
+      limit:
+        description: "At most this many pages fetched for this run's batch (blank = no limit)"
+        type: string
+        default: ""
+
+concurrency:
+  group: pipeline
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # push the database to the data branch
+  actions: write    # disable this workflow when the stage is complete
+
+jobs:
+  backfill:
+    if: github.event_name == 'workflow_dispatch' || vars.XPD_BACKFILL_CRON == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      STAGE: ${{ inputs.stage || vars.XPD_BACKFILL_STAGE }}
+    steps:
+      - name: Check which stage to run
+        run: |
+          if [ -z "$STAGE" ]; then
+            echo "::error::No stage: set the repository variable XPD_BACKFILL_STAGE."
+            exit 1
+          fi
+          echo "Stage: $STAGE"
+
+      - name: Check out code (main)
+        uses: actions/checkout@v5
+
+      - name: Check out data branch
+        uses: actions/checkout@v5
+        with:
+          ref: data
+          path: datastore
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore database
+        id: restore
+        run: python -m xpdigest.sync restore datastore/xpdigest.sql
+
+      # Stops starting new work after 80 minutes; the step timeout leaves room for the
+      # save step below, which always runs.
+      - name: Backfill
+        id: backfill
+        continue-on-error: true
+        timeout-minutes: 95
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          XPD_BACKFILL_LIMIT_USD: ${{ vars.XPD_BACKFILL_LIMIT_USD }}
+          XPD_BACKFILL_CAP_BIZBASH: ${{ vars.XPD_BACKFILL_CAP_BIZBASH }}
+          XPD_BACKFILL_CAP_DESIGNBOOM: ${{ vars.XPD_BACKFILL_CAP_DESIGNBOOM }}
+          COMMAND: ${{ inputs.command || 'run' }}
+          LIMIT: ${{ inputs.limit }}
+        run: |
+          args=(--stage "$STAGE" --minutes 80)
+          if [ -n "$LIMIT" ] && [ "$COMMAND" = "run" ]; then args+=(--limit "$LIMIT"); fi
+          python -m xpdigest.backfill "$COMMAND" "${args[@]}"
+
+      - name: Save database to data branch
+        id: save
+        if: always() && steps.restore.outcome == 'success'
+        run: |
+          python -m xpdigest.sync export datastore/xpdigest.sql
+          cd datastore
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to save."
+          else
+            git commit -q -m "Backfill $STAGE: run ${{ github.run_number }} ($(date -u +%Y-%m-%d))"
+            git push origin HEAD:data
+          fi
+
+      - name: Status, and turn the schedule off when the stage is complete
+        if: always() && steps.save.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if python -m xpdigest.backfill status --stage "$STAGE" --check-complete; then
+            gh workflow disable backfill.yml --repo "${{ github.repository }}"
+            msg="Stage $STAGE complete: backfill workflow disabled (gh workflow disable)."
+            echo "::notice title=Backfill complete::$msg"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Stage $STAGE not complete yet."
+          fi
+
+      - name: Mark the run failed if the backfill step failed
+        if: always()
+        run: |
+          if [ "${{ steps.backfill.outcome }}" = "failure" ] || [ "${{ steps.save.outcome }}" = "failure" ]; then
+            echo "::error::Backfill: ${{ steps.backfill.outcome }}, save: ${{ steps.save.outcome }}"
+            exit 1
+          fi
