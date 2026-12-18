@@ -229,3 +229,50 @@ def test_triage_rules_skip_the_model_and_urls_use_the_url_prompt(conn):
     assert [tuple(r) for r in conn.execute("SELECT pool, stage FROM api_spend")] == [
         ("backfill", "bizbash")]
     assert db.entries_needing_triage(conn)[0]["url"] == "https://feed/untriaged"
+
+
+# ---------- step 3: stage caps, reservations, batch prices ----------
+
+from xpdigest.budget import BudgetExceeded, call_cost
+
+
+def open_batch(conn, batch_id, stage, reserved, submitted_at=None):
+    from datetime import datetime, timezone
+    conn.execute("INSERT INTO batches (id, stage, submitted_at, items, reserved, status) "
+                 "VALUES (?, ?, ?, 1, ?, 'open')",
+                 (batch_id, stage, submitted_at or datetime.now(timezone.utc).isoformat(), reserved))
+    conn.commit()
+
+
+def test_batch_price_is_half():
+    assert call_cost(1_000_000, 1_000_000, "claude-sonnet-5-5", batch=True) == pytest.approx(6.00)
+    assert call_cost(1_000_000, 1_000_000, "claude-sonnet-5-5") == pytest.approx(12.00)
+
+
+def test_stage_cap_counts_spend_and_open_reservations(conn, monkeypatch):
+    monkeypatch.setenv("XPD_BACKFILL_CAP_BIZBASH", "1.00")
+    b = Budget(conn, "backfill-classify", limit=100, pool="backfill", stage="bizbash")
+    open_batch(conn, "msgbatch_a", "bizbash", 0.60, submitted_at="2026-01-01T00:00:00+00:00")
+    b.check(0.40)  # 0.60 reserved + 0.40 = the cap exactly: allowed
+    with pytest.raises(BudgetExceeded, match="cap"):
+        b.check(0.41)
+    # Another stage's reservations don't count against this one.
+    open_batch(conn, "msgbatch_b", "designboom", 5.00, submitted_at="2026-01-01T00:00:00+00:00")
+    b.check(0.40)
+
+
+def test_daily_limit_counts_todays_open_reservations(conn):
+    b = Budget(conn, "backfill-classify", limit=1.00, pool="backfill", stage="bizbash")
+    open_batch(conn, "msgbatch_today", "bizbash", 0.90)
+    with pytest.raises(BudgetExceeded, match="today"):
+        b.check(0.20)
+    conn.execute("UPDATE batches SET status = 'collected'")  # results in: reservation released
+    b.check(0.20)
+
+
+def test_stage_without_a_cap_refuses_to_spend(conn, monkeypatch):
+    monkeypatch.delenv("XPD_BACKFILL_CAP_DESIGNBOOM", raising=False)
+    with pytest.raises(SystemExit, match="XPD_BACKFILL_CAP_DESIGNBOOM"):
+        Budget(conn, "backfill-triage", pool="backfill", stage="designboom")
+    monkeypatch.setenv("XPD_BACKFILL_CAP_DESIGNBOOM", "12")
+    assert Budget(conn, "backfill-triage", pool="backfill", stage="designboom").cap == 12.0

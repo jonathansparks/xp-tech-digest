@@ -19,6 +19,12 @@ DEFAULT_LIMIT = 1.00
 # Stage 6: the backfill's own limit per UTC day, separate from the daily run's.
 BACKFILL_LIMIT_ENV = "XPD_BACKFILL_LIMIT_USD"
 BACKFILL_DEFAULT_LIMIT = 10.00
+# Stage 6: lifetime cap per backfill stage, across all runs: XPD_BACKFILL_CAP_<STAGE>.
+# A stage with no default must have its cap set before it can spend anything.
+STAGE_CAP_ENV = "XPD_BACKFILL_CAP_{}"
+STAGE_CAP_DEFAULTS = {"bizbash": 20.00}
+# Message Batches are billed at half the normal price (platform.claude.com, 2026-12-18).
+BATCH_DISCOUNT = 0.5
 
 # $ per million tokens (input, output), from platform.claude.com model pages, 2026-12-18.
 # Haiku's price applies to prompts up to 100k tokens; triage prompts are far smaller.
@@ -44,26 +50,28 @@ def price(model: str) -> tuple[float, float]:
     return PRICES.get(model, MAX_PRICE)
 
 
-def call_cost(tokens_in: int, tokens_out: int, model: str) -> float:
+def call_cost(tokens_in: int, tokens_out: int, model: str, batch: bool = False) -> float:
     price_in, price_out = price(model)
-    return (tokens_in * price_in + tokens_out * price_out) / 1e6
+    cost = (tokens_in * price_in + tokens_out * price_out) / 1e6
+    return cost * BATCH_DISCOUNT if batch else cost
 
 
 def estimate_tokens(*texts: str | None) -> int:
     return sum(len(t or "") for t in texts) // CHARS_PER_TOKEN + 1
 
 
-def worst_case(input_tokens: int, max_tokens: int, model: str, fallback: bool) -> float:
+def worst_case(input_tokens: int, max_tokens: int, model: str, fallback: bool,
+               batch: bool = False) -> float:
     """Most one call can cost: the model writes max_tokens. With server-side fallback the
     refused attempt can be billed too and a second model, priced at the top rate, may write
     max_tokens again."""
-    cost = call_cost(input_tokens, max_tokens, model)
+    cost = call_cost(input_tokens, max_tokens, model, batch)
     if fallback:
         cost += call_cost(input_tokens, max_tokens, "unknown-most-expensive")
     return cost
 
 
-def usage_cost(usage, model: str) -> tuple[float, set[str]]:
+def usage_cost(usage, model: str, batch: bool = False) -> tuple[float, set[str]]:
     """Cost of one response from its usage. With a fallback chain, each attempt is listed
     in usage.iterations with its own model and priced at that model's rate. Returns
     (cost, models with no known price)."""
@@ -74,7 +82,7 @@ def usage_cost(usage, model: str) -> tuple[float, set[str]]:
             unpriced.add(m)
         tokens_in = (a.input_tokens + (getattr(a, "cache_creation_input_tokens", 0) or 0)
                      + (getattr(a, "cache_read_input_tokens", 0) or 0))
-        total += call_cost(tokens_in, a.output_tokens, m)
+        total += call_cost(tokens_in, a.output_tokens, m, batch)
     return total, unpriced
 
 
@@ -99,6 +107,14 @@ def backfill_daily_limit() -> float:
     return _dollars_from_env(BACKFILL_LIMIT_ENV, BACKFILL_DEFAULT_LIMIT)
 
 
+def stage_cap(stage: str) -> float:
+    name = STAGE_CAP_ENV.format(stage.upper())
+    if stage not in STAGE_CAP_DEFAULTS and not os.environ.get(name, "").strip():
+        raise SystemExit(f"No cost cap set for backfill stage {stage!r}: set {name} "
+                         "(US dollars, for the whole stage) before running it.")
+    return _dollars_from_env(name, STAGE_CAP_DEFAULTS.get(stage, 0.0))
+
+
 def _today() -> str:
     return datetime.now(timezone.utc).date().isoformat()
 
@@ -112,6 +128,7 @@ class Budget:
         self.step = step
         self.pool = pool  # Stage 6: 'daily' and 'backfill' spend are counted separately
         self.stage = stage  # Stage 6: backfill stage, for its lifetime cap
+        self.cap = stage_cap(stage) if pool == "backfill" and stage else None
         if limit is None:
             limit = backfill_daily_limit() if pool == "backfill" else daily_limit()
         self.limit = limit
@@ -125,19 +142,46 @@ class Budget:
             "AND pool = ?", (_today(), self.pool)).fetchone()
         return row[0]
 
+    def reserved_today(self) -> float:
+        """Stage 6: worst-case cost of batches sent today whose results aren't in yet."""
+        if self.pool != "backfill":
+            return 0.0
+        return self.conn.execute(
+            "SELECT COALESCE(SUM(reserved), 0) FROM batches WHERE status = 'open' "
+            "AND substr(submitted_at, 1, 10) = ?", (_today(),)).fetchone()[0]
+
+    def stage_spent(self) -> float:
+        return self.conn.execute(
+            "SELECT COALESCE(SUM(cost), 0) FROM api_spend WHERE pool = 'backfill' AND stage = ?",
+            (self.stage,)).fetchone()[0]
+
+    def stage_reserved(self) -> float:
+        return self.conn.execute(
+            "SELECT COALESCE(SUM(reserved), 0) FROM batches WHERE status = 'open' AND stage = ?",
+            (self.stage,)).fetchone()[0]
+
     def check(self, worst: float) -> None:
-        spent = self.spent_today()
+        """Raise BudgetExceeded if a call (or a whole batch) that could cost `worst` might
+        take today's spend past the daily limit, or a backfill stage past its cap. Open
+        batch reservations count as spent until their real cost is recorded."""
+        spent = self.spent_today() + self.reserved_today()
         if spent + worst > self.limit:
             raise BudgetExceeded(
                 f"spent ${spent:.2f} of ${self.limit:.2f} today; the next call could cost up "
                 f"to ${worst:.2f}")
+        if self.cap is not None:
+            stage_total = self.stage_spent() + self.stage_reserved()
+            if stage_total + worst > self.cap:
+                raise BudgetExceeded(
+                    f"stage {self.stage} has used ${stage_total:.2f} of its ${self.cap:.2f} cap "
+                    f"(spent plus open batches); the next call could cost up to ${worst:.2f}")
 
-    def record(self, usage, model: str, entry_id: int | None = None) -> float:
+    def record(self, usage, model: str, entry_id: int | None = None, batch: bool = False) -> float:
         """Price one response and save it at once, so the spend counts even if the answer
         is then rejected or the run crashes."""
         if usage is None:
             return 0.0
-        cost, unpriced = usage_cost(usage, model)
+        cost, unpriced = usage_cost(usage, model, batch)
         self.unpriced |= unpriced
         self.calls += 1
         for a in getattr(usage, "iterations", None) or [usage]:
@@ -157,6 +201,9 @@ class Budget:
         text = (f"API calls: {self.calls} | input tokens: {self.input_tokens:,} | "
                 f"output tokens: {self.output_tokens:,} | cost: ${self.cost:.2f} | "
                 f"today so far: ${self.spent_today():.2f} of ${self.limit:.2f}")
+        if self.cap is not None:
+            text += (f" | stage {self.stage}: ${self.stage_spent():.2f} spent, "
+                     f"${self.stage_reserved():.2f} reserved, cap ${self.cap:.2f}")
         if self.unpriced:
             text += (f" (no price for {', '.join(sorted(self.unpriced))}; "
                      "counted at the highest known rate)")
