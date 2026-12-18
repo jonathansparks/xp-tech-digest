@@ -1,0 +1,178 @@
+# Daily pipeline: ingest -> triage -> classify -> health check -> save the database.
+# On Sundays (or when started by hand with "digest" ticked) it also writes the weekly
+# digest and publishes the archive to GitHub Pages.
+#
+# The database lives on the `data` branch as SQL text (xpdigest.sql); see xpdigest/sync.py.
+# Every step after the restore is allowed to fail without stopping the run, so the
+# database is always saved; the run is then marked failed at the end, which makes GitHub
+# email you.
+
+name: Daily pipeline
+
+on:
+  schedule:
+    - cron: "0 6 * * *"   # 06:00 UTC every day
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: "Also write the digest and publish it to Pages"
+        type: boolean
+        default: false
+
+# Runs of this workflow never overlap: a second one waits for the first to finish.
+concurrency:
+  group: pipeline
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # push the database to the data branch
+  issues: write     # open or update the "Source health" issue
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      digest: ${{ steps.digest.outcome }}
+    steps:
+      - name: Check out code (main)
+        uses: actions/checkout@v5
+
+      - name: Check out data branch
+        uses: actions/checkout@v5
+        with:
+          ref: data
+          path: datastore
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore database
+        id: restore
+        run: python -m xpdigest.sync restore datastore/xpdigest.sql
+
+      - name: Ingest
+        id: ingest
+        continue-on-error: true
+        run: python -m xpdigest.ingest
+
+      - name: Triage
+        id: triage
+        continue-on-error: true
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          XPD_DAILY_LIMIT_USD: ${{ vars.XPD_DAILY_LIMIT_USD }}
+        run: python -m xpdigest.triage
+
+      - name: Classify
+        id: classify
+        continue-on-error: true
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          XPD_DAILY_LIMIT_USD: ${{ vars.XPD_DAILY_LIMIT_USD }}
+        run: python -m xpdigest.classify
+
+      - name: Health check
+        id: health
+        continue-on-error: true
+        run: python -m xpdigest.health --flags-out flags.md
+
+      - name: Is it digest day?
+        id: when
+        run: |
+          if [ "$(date -u +%u)" = "7" ] || [ "${{ inputs.digest }}" = "true" ]; then
+            echo "digest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "digest=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Write digest
+        id: digest
+        if: steps.when.outputs.digest == 'true'
+        continue-on-error: true
+        run: python -m xpdigest.digest --dir datastore/digests --index
+
+      # Saves whatever was done, even if a step above failed. Skipped only if the restore
+      # failed, so an empty database can never replace the saved one.
+      - name: Save database to data branch
+        id: save
+        if: always() && steps.restore.outcome == 'success'
+        run: |
+          python -m xpdigest.sync export datastore/xpdigest.sql
+          cd datastore
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to save."
+          else
+            git commit -q -m "Data: run ${{ github.run_number }} ($(date -u +%Y-%m-%d))"
+            git push origin HEAD:data
+          fi
+
+      - name: Update "Source health" issue
+        if: always() && steps.health.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Source health"
+          num=$(gh issue list --state all --limit 100 --json number,title \
+                --jq ".[] | select(.title == \"$title\") | .number" | head -n 1)
+          if [ -s flags.md ]; then
+            if [ -z "$num" ]; then
+              gh issue create --title "$title" --body-file flags.md
+              exit 0
+            fi
+            old=$(gh issue view "$num" --json body --jq .body)
+            state=$(gh issue view "$num" --json state --jq .state)
+            if [ "$old" != "$(cat flags.md)" ] || [ "$state" = "CLOSED" ]; then
+              if [ "$state" = "CLOSED" ]; then gh issue reopen "$num"; fi
+              gh issue edit "$num" --body-file flags.md
+              { echo "Flags changed in $RUN_URL:"; echo; cat flags.md; } > comment.md
+              gh issue comment "$num" --body-file comment.md
+            fi
+          elif [ -n "$num" ] && [ "$(gh issue view "$num" --json state --jq .state)" = "OPEN" ]; then
+            gh issue close "$num" --comment "All clear in $RUN_URL"
+          fi
+
+      - name: Prepare Pages upload
+        if: always() && steps.digest.outcome == 'success'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: datastore/digests
+
+      - name: Mark the run failed if any step failed
+        if: always()
+        run: |
+          failed=""
+          for s in "ingest:${{ steps.ingest.outcome }}" "triage:${{ steps.triage.outcome }}" \
+                   "classify:${{ steps.classify.outcome }}" "health:${{ steps.health.outcome }}" \
+                   "digest:${{ steps.digest.outcome }}" "save:${{ steps.save.outcome }}"; do
+            if [ "${s#*:}" = "failure" ]; then failed="$failed ${s%%:*}"; fi
+          done
+          if [ -n "$failed" ]; then
+            echo "::error::Failed steps:$failed"
+            exit 1
+          fi
+
+  pages:
+    needs: pipeline
+    if: always() && needs.pipeline.outputs.digest == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Publish to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4

@@ -4,3 +4,8 @@ __pycache__/
 data/*.db
 .env
 digests/
+datastore/
+flags.md
+comment.md
+probe.md
+data/*.db.bak

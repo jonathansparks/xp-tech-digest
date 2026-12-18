@@ -37,7 +37,13 @@ def _robots_for(url: str) -> urllib.robotparser.RobotFileParser:
         req = urllib.request.Request(base + "/robots.txt", headers={"User-Agent": USER_AGENT})
         try:
             with urllib.request.urlopen(req, timeout=20) as resp:
-                rp.parse(resp.read().decode("utf-8", errors="replace").splitlines())
+                body = resp.read().decode("utf-8", errors="replace")
+                if "html" in (resp.headers.get_content_type() or "") or body.lstrip()[:1] == "<":
+                    # A bot-check page (e.g. Cloudflare) served instead of robots.txt has no
+                    # rules, so it would read as "allow all". Treat it as disallow instead.
+                    rp.disallow_all = True
+                else:
+                    rp.parse(body.splitlines())
         except urllib.error.HTTPError as exc:
             if exc.code in (401, 403):
                 rp.disallow_all = True  # same rule RobotFileParser.read() applies

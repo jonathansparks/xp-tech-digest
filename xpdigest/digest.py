@@ -1,6 +1,6 @@
 """Stage 3: write the weekly digest as one self-contained HTML page.
 
-    python -m xpdigest.digest [--since YYYY-MM-DD] [--out PATH]
+    python -m xpdigest.digest [--since YYYY-MM-DD] [--out PATH | --dir DIR] [--index]
 
 Reads the database only; makes no API or web calls. Images are not downloaded: the page
 points at each article's og:image URL and the browser loads it from the source site.
@@ -277,10 +277,50 @@ def iso_week(dt: datetime) -> str:
     return f"{year}-W{week:02d}"
 
 
+INDEX_PAGE = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XP Tech Digest</title>
+<style>
+body {{ font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; }}
+h1 {{ font-size: 1.6rem; margin-bottom: .25rem; }}
+p {{ color: #555; margin-top: 0; }}
+ul {{ list-style: none; padding: 0; }}
+li {{ padding: .5rem 0; border-bottom: 1px solid #e5e5e5; }}
+a {{ color: #0b5cad; }}
+</style>
+</head>
+<body>
+<h1>XP Tech Digest</h1>
+<p>Weekly digest of technology in physical experiences. Newest first.</p>
+<ul>
+{items}
+</ul>
+</body>
+</html>
+"""
+
+
+def write_index(folder: Path) -> Path:
+    """Write index.html in folder, linking every weekly digest page found there, newest
+    first. Used for the GitHub Pages archive."""
+    weeks = sorted((p for p in folder.glob("*-W*.html")), key=lambda p: p.stem, reverse=True)
+    items = "\n".join(f'<li><a href="{html.escape(p.name)}">Week {html.escape(p.stem)}</a></li>'
+                      for p in weeks) or "<li>No digests yet.</li>"
+    out = folder / "index.html"
+    out.write_text(INDEX_PAGE.format(items=items), encoding="utf-8")
+    return out
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Write the digest as one HTML page.")
     parser.add_argument("--since", help="first day to include, YYYY-MM-DD (default: 7 days ago)")
     parser.add_argument("--out", help="output file (default: digests/<ISO week>.html)")
+    parser.add_argument("--dir", help="write <ISO week>.html into this folder instead of digests/")
+    parser.add_argument("--index", action="store_true",
+                        help="also write index.html listing every digest in the output folder")
     args = parser.parse_args()
 
     until = datetime.now(timezone.utc)
@@ -292,13 +332,15 @@ def main() -> None:
     data = load(conn, since, until)
     page = render(data, since, until, week, disabled_sources())
 
-    out = Path(args.out) if args.out else DIGESTS_DIR / f"{week}.html"
+    out = Path(args.out) if args.out else Path(args.dir or DIGESTS_DIR) / f"{week}.html"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page, encoding="utf-8")
     print(f"Top projects: {_count(data['top'])} ({len(data['top'])} cards), "
           f"worth a look: {_count(data['worth'])} ({len(data['worth'])} cards), "
           f"leads: {len(data['leads'])}, sources: {len(data['health'])}")
     print(f"Wrote {out.resolve()}")
+    if args.index:
+        print(f"Wrote {write_index(out.parent).resolve()}")
 
 
 if __name__ == "__main__":

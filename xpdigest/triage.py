@@ -15,6 +15,7 @@ import anthropic
 from dotenv import load_dotenv
 
 from xpdigest import db
+from xpdigest.budget import Budget, BudgetExceeded, estimate_tokens, stopped_message, worst_case
 from xpdigest.prompts import (
     TRIAGE_PROMPT_VERSION,
     TRIAGE_SCHEMA,
@@ -26,6 +27,7 @@ MODEL = "claude-haiku-5-5"
 ROOT = Path(__file__).resolve().parent.parent
 ENV_FILE = ROOT / ".env"
 FIXTURES_FILE = ROOT / "tests" / "fixtures" / "known_positives.toml"
+MAX_TOKENS = 2000  # covers thinking plus the short JSON answer
 
 
 def load_fixtures(path: Path = FIXTURES_FILE) -> list[dict]:
@@ -36,18 +38,26 @@ class TriageFailed(Exception):
     """The model answered but gave no usable verdict. The entry is left for the next run."""
 
 
-def triage_entry(client, entry) -> dict:
-    """Send one entry to the model. Returns {"verdict": ..., "reason": ...}."""
+def triage_entry(client, entry, budget: Budget | None = None) -> dict:
+    """Send one entry to the model. Returns {"verdict": ..., "reason": ...}.
+    budget, if given, is checked before the call and records its cost."""
+    user_message = triage_user_message(entry)
+    if budget is not None:
+        budget.check(worst_case(estimate_tokens(TRIAGE_SYSTEM, user_message), MAX_TOKENS,
+                                MODEL, fallback=False))
     response = client.messages.create(
         model=MODEL,
-        max_tokens=2000,  # covers thinking plus the short JSON answer
+        max_tokens=MAX_TOKENS,
         system=TRIAGE_SYSTEM,
-        messages=[{"role": "user", "content": triage_user_message(entry)}],
+        messages=[{"role": "user", "content": user_message}],
         output_config={
             "effort": "low",
             "format": {"type": "json_schema", "schema": TRIAGE_SCHEMA},
         },
     )
+    if budget is not None:
+        budget.record(response.usage, getattr(response, "model", None) or MODEL,
+                      entry_id=entry["id"])
     if response.stop_reason == "refusal":
         # Haiku has no server-side fallback. Send the entry on to the full read
         # rather than dropping it.
@@ -114,24 +124,35 @@ def main() -> None:
         return
 
     client = make_client()
+    budget = Budget(conn, "triage")
     counts = Counter()
     failed = 0
+    stopped = None
     for entry in entries:
         try:
-            result = triage_entry(client, entry)
+            result = triage_entry(client, entry, budget=budget)
+        except BudgetExceeded as exc:
+            stopped = exc
+            break
         except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as exc:
             raise SystemExit(f"API key rejected: {exc.message}")
         except (anthropic.APIError, TriageFailed, json.JSONDecodeError) as exc:
             failed += 1
+            db.record_failure(conn, entry["id"], "triage", str(exc))
+            conn.commit()
             print(f"[FAILED] {entry['title']} - {exc}")
             continue
         db.insert_triage(conn, entry["id"], result, MODEL, TRIAGE_PROMPT_VERSION)
+        db.clear_failure(conn, entry["id"], "triage")
         conn.commit()  # save each result as it arrives, so a crash loses nothing
         counts[result["verdict"]] += 1
         print(f"[{result['verdict']:>5}] {entry['title']} - {result['reason']}")
 
-    conn.close()
     print(f"\nyes: {counts['yes']}  maybe: {counts['maybe']}  no: {counts['no']}  failed: {failed}")
+    if stopped:
+        print(stopped_message("triage", stopped))
+    print(budget.summary())
+    conn.close()
 
 
 if __name__ == "__main__":

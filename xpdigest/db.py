@@ -64,7 +64,41 @@ CREATE TABLE IF NOT EXISTS projects (
     summary         TEXT NOT NULL,
     UNIQUE (entry_id, position)
 );
+
+-- Stage 5: one row per API call, so the daily cost limit counts every run of the day.
+CREATE TABLE IF NOT EXISTS api_spend (
+    id       INTEGER PRIMARY KEY,
+    at       TEXT NOT NULL,      -- UTC timestamp
+    step     TEXT NOT NULL,      -- triage / classify
+    entry_id INTEGER,
+    model    TEXT NOT NULL,
+    cost     REAL NOT NULL       -- US dollars
+);
+
+-- Stage 5: one row per feed per ingest run, for the source health check.
+CREATE TABLE IF NOT EXISTS feed_checks (
+    id         INTEGER PRIMARY KEY,
+    checked_at TEXT NOT NULL,
+    source     TEXT NOT NULL,
+    status     TEXT NOT NULL CHECK (status IN ('ok', 'failed')),
+    error      TEXT,
+    seen       INTEGER,
+    new        INTEGER
+);
+
+-- Stage 5: entries whose API call failed. After MAX_FAILURES they are set aside instead
+-- of being paid for again every day.
+CREATE TABLE IF NOT EXISTS failures (
+    entry_id   INTEGER NOT NULL REFERENCES entries(id),
+    step       TEXT NOT NULL,     -- triage / classify
+    count      INTEGER NOT NULL,
+    last_error TEXT,
+    last_at    TEXT NOT NULL,
+    PRIMARY KEY (entry_id, step)
+);
 """
+
+MAX_FAILURES = 2  # an entry that failed this many times is skipped until reset by hand
 
 
 def connect(path: Path | str = DEFAULT_DB) -> sqlite3.Connection:
@@ -108,11 +142,47 @@ def insert_entry(conn: sqlite3.Connection, entry: dict) -> bool:
     return cur.rowcount == 1
 
 
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def record_feed_check(conn: sqlite3.Connection, source: str, *, error: str | None = None,
+                      seen: int | None = None, new: int | None = None) -> None:
+    conn.execute(
+        """INSERT INTO feed_checks (checked_at, source, status, error, seen, new)
+           VALUES (?, ?, ?, ?, ?, ?)""",
+        (_now(), source, "failed" if error else "ok", error, seen, new),
+    )
+
+
+def record_failure(conn: sqlite3.Connection, entry_id: int, step: str, error: str) -> int:
+    """Count one failed API call for an entry. Returns the new count. Caller commits."""
+    conn.execute(
+        """INSERT INTO failures (entry_id, step, count, last_error, last_at) VALUES (?, ?, 1, ?, ?)
+           ON CONFLICT (entry_id, step) DO UPDATE SET
+               count = count + 1, last_error = excluded.last_error, last_at = excluded.last_at""",
+        (entry_id, step, error[:500], _now()),
+    )
+    return conn.execute("SELECT count FROM failures WHERE entry_id = ? AND step = ?",
+                        (entry_id, step)).fetchone()[0]
+
+
+def clear_failure(conn: sqlite3.Connection, entry_id: int, step: str) -> None:
+    conn.execute("DELETE FROM failures WHERE entry_id = ? AND step = ?", (entry_id, step))
+
+
+def _not_given_up(step: str) -> str:
+    """SQL condition: the entry hasn't failed MAX_FAILURES times at this step."""
+    return (f"""NOT EXISTS (SELECT 1 FROM failures f WHERE f.entry_id = e.id
+                AND f.step = '{step}' AND f.count >= {MAX_FAILURES})""")
+
+
 def entries_needing_triage(conn: sqlite3.Connection, limit: int | None = None) -> list[sqlite3.Row]:
-    """Entries with no triage row yet, oldest first."""
-    sql = """SELECT e.* FROM entries e
+    """Entries with no triage row yet, oldest first. Entries set aside after repeated
+    failures are left out."""
+    sql = f"""SELECT e.* FROM entries e
              LEFT JOIN triage t ON t.entry_id = e.id
-             WHERE t.entry_id IS NULL
+             WHERE t.entry_id IS NULL AND {_not_given_up('triage')}
              ORDER BY e.id"""
     params: tuple = ()
     if limit is not None:
@@ -153,8 +223,11 @@ def entries_needing_classification(conn: sqlite3.Connection, limit: int | None =
     else:
         sql += " AND a.entry_id IS NULL"
     if entry_ids:
+        # Naming an entry by id retries it even if it was set aside after failures.
         sql += f" AND e.id IN ({','.join('?' * len(entry_ids))})"
         params += entry_ids
+    else:
+        sql += " AND " + _not_given_up("classify")
     sql += " ORDER BY e.id"
     if limit is not None:
         sql += " LIMIT ?"

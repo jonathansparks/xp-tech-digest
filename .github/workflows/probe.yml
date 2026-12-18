@@ -1,0 +1,42 @@
+# Network probe, started by hand only (Actions tab -> Network probe -> Run workflow).
+# Checks whether GitHub's machines can reach each source: robots.txt, the feed and two
+# article pages per source. No API calls, no API key, and nothing is saved.
+
+name: Network probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check out data branch
+        uses: actions/checkout@v5
+        with:
+          ref: data
+          path: datastore
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Restore database (read only; never saved back)
+        run: python -m xpdigest.sync restore datastore/xpdigest.sql
+
+      - name: Probe sources
+        run: python -m xpdigest.probe --out probe.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe
+          path: probe.md

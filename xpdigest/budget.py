@@ -1,0 +1,153 @@
+"""Daily cost limit for API calls (Stage 5).
+
+Every API call is priced from its reported token usage and written to the api_spend
+table. Before each call, the caller asks check() whether today's spend plus the worst
+case for that call stays within the limit; if not, BudgetExceeded is raised and the run
+stops cleanly. Entries not reached wait for the next day.
+
+The limit is read from the XPD_DAILY_LIMIT_USD environment variable (a GitHub repository
+variable in Actions), default $1.00. "Today" is the UTC calendar day, and spend from
+every run that day counts, so re-running a workflow can't double the limit.
+"""
+
+import os
+import sqlite3
+from datetime import datetime, timezone
+
+LIMIT_ENV = "XPD_DAILY_LIMIT_USD"
+DEFAULT_LIMIT = 1.00
+
+# $ per million tokens (input, output), from platform.claude.com model pages, 2026-12-18.
+# Haiku's price applies to prompts up to 100k tokens; triage prompts are far smaller.
+PRICES = {
+    "claude-haiku-5-5": (0.10, 0.50),
+    "claude-sonnet-5-5": (2.00, 10.00),
+    "claude-sonnet-5": (2.00, 10.00),
+    "claude-opus-5-5": (4.00, 20.00),
+    "claude-opus-4-8": (5.00, 25.00),
+}
+# A model missing from PRICES (for example a new fallback model) is priced at the most
+# expensive rate known, so an unknown price can only make the guard stricter.
+MAX_PRICE = (max(p[0] for p in PRICES.values()), max(p[1] for p in PRICES.values()))
+
+CHARS_PER_TOKEN = 3  # rough and on the high side for English; used only for worst cases
+
+
+class BudgetExceeded(Exception):
+    """The next call could take today's spend past the limit."""
+
+
+def price(model: str) -> tuple[float, float]:
+    return PRICES.get(model, MAX_PRICE)
+
+
+def call_cost(tokens_in: int, tokens_out: int, model: str) -> float:
+    price_in, price_out = price(model)
+    return (tokens_in * price_in + tokens_out * price_out) / 1e6
+
+
+def estimate_tokens(*texts: str | None) -> int:
+    return sum(len(t or "") for t in texts) // CHARS_PER_TOKEN + 1
+
+
+def worst_case(input_tokens: int, max_tokens: int, model: str, fallback: bool) -> float:
+    """Most one call can cost: the model writes max_tokens. With server-side fallback the
+    refused attempt can be billed too and a second model, priced at the top rate, may write
+    max_tokens again."""
+    cost = call_cost(input_tokens, max_tokens, model)
+    if fallback:
+        cost += call_cost(input_tokens, max_tokens, "unknown-most-expensive")
+    return cost
+
+
+def usage_cost(usage, model: str) -> tuple[float, set[str]]:
+    """Cost of one response from its usage. With a fallback chain, each attempt is listed
+    in usage.iterations with its own model and priced at that model's rate. Returns
+    (cost, models with no known price)."""
+    total, unpriced = 0.0, set()
+    for a in getattr(usage, "iterations", None) or [usage]:
+        m = getattr(a, "model", None) or model
+        if m not in PRICES:
+            unpriced.add(m)
+        tokens_in = (a.input_tokens + (getattr(a, "cache_creation_input_tokens", 0) or 0)
+                     + (getattr(a, "cache_read_input_tokens", 0) or 0))
+        total += call_cost(tokens_in, a.output_tokens, m)
+    return total, unpriced
+
+
+def daily_limit() -> float:
+    raw = os.environ.get(LIMIT_ENV, "").strip()
+    if not raw:
+        return DEFAULT_LIMIT
+    try:
+        value = float(raw)
+    except ValueError:
+        raise SystemExit(f"{LIMIT_ENV} must be a number of dollars, got {raw!r}")
+    if value < 0:
+        raise SystemExit(f"{LIMIT_ENV} can't be negative, got {raw!r}")
+    return value
+
+
+def _today() -> str:
+    return datetime.now(timezone.utc).date().isoformat()
+
+
+class Budget:
+    """Tracks spend for one step of one run and enforces the daily limit."""
+
+    def __init__(self, conn: sqlite3.Connection, step: str, limit: float | None = None):
+        self.conn = conn
+        self.step = step
+        self.limit = daily_limit() if limit is None else limit
+        self.calls = self.input_tokens = self.output_tokens = 0
+        self.cost = 0.0  # this run, this step
+        self.unpriced: set[str] = set()
+
+    def spent_today(self) -> float:
+        row = self.conn.execute(
+            "SELECT COALESCE(SUM(cost), 0) FROM api_spend WHERE substr(at, 1, 10) = ?",
+            (_today(),)).fetchone()
+        return row[0]
+
+    def check(self, worst: float) -> None:
+        spent = self.spent_today()
+        if spent + worst > self.limit:
+            raise BudgetExceeded(
+                f"spent ${spent:.2f} of ${self.limit:.2f} today; the next call could cost up "
+                f"to ${worst:.2f}")
+
+    def record(self, usage, model: str, entry_id: int | None = None) -> float:
+        """Price one response and save it at once, so the spend counts even if the answer
+        is then rejected or the run crashes."""
+        if usage is None:
+            return 0.0
+        cost, unpriced = usage_cost(usage, model)
+        self.unpriced |= unpriced
+        self.calls += 1
+        for a in getattr(usage, "iterations", None) or [usage]:
+            self.input_tokens += (a.input_tokens + (getattr(a, "cache_creation_input_tokens", 0) or 0)
+                                  + (getattr(a, "cache_read_input_tokens", 0) or 0))
+            self.output_tokens += a.output_tokens
+        self.cost += cost
+        self.conn.execute(
+            "INSERT INTO api_spend (at, step, entry_id, model, cost) VALUES (?, ?, ?, ?, ?)",
+            (datetime.now(timezone.utc).isoformat(timespec="seconds"), self.step, entry_id,
+             model, cost))
+        self.conn.commit()
+        return cost
+
+    def summary(self) -> str:
+        text = (f"API calls: {self.calls} | input tokens: {self.input_tokens:,} | "
+                f"output tokens: {self.output_tokens:,} | cost: ${self.cost:.2f} | "
+                f"today so far: ${self.spent_today():.2f} of ${self.limit:.2f}")
+        if self.unpriced:
+            text += (f" (no price for {', '.join(sorted(self.unpriced))}; "
+                     "counted at the highest known rate)")
+        return text
+
+
+def stopped_message(step: str, exc: BudgetExceeded) -> str:
+    """One line for the log. In GitHub Actions the ::warning:: prefix makes it show as a
+    yellow warning on the run page."""
+    prefix = "::warning title=Daily cost limit::" if os.environ.get("GITHUB_ACTIONS") else ""
+    return f"{prefix}{step} STOPPED AT DAILY COST LIMIT: {exc}. The rest waits for tomorrow."

@@ -35,3 +35,28 @@ pytest
 ## Adding a source
 
 Add a `[[feed]]` block to `feeds.toml` with a `name`, `url`, and `enabled = true`.
+
+## Scheduled runs (GitHub Actions)
+
+`.github/workflows/daily.yml` runs ingest, triage, classify and the health check every day
+at 06:00 UTC, and on Sundays also writes the digest and publishes it to GitHub Pages.
+`.github/workflows/probe.yml` is a manual network test (no API calls).
+
+The database lives on the `data` branch as `xpdigest.sql` (SQL text). That copy is the
+master. To refresh your local database from it:
+
+```powershell
+python -m xpdigest.sync pull
+```
+
+Your old local file is kept as `data\xpdigest.db.bak`. Don't run ingest, triage or
+classify locally once the schedule is on: local changes are overwritten by the next pull.
+
+Other commands:
+
+```powershell
+python -m xpdigest.health    # source health and API spend
+python -m xpdigest.probe     # can this machine reach each source?
+```
+
+The daily cost limit is the repository variable `XPD_DAILY_LIMIT_USD` (default $1.00).

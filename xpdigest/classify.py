@@ -15,6 +15,7 @@ from collections import defaultdict
 import anthropic
 
 from xpdigest import db
+from xpdigest.budget import Budget, BudgetExceeded, estimate_tokens, stopped_message, worst_case
 from xpdigest.fetch import ArticleFetch, fetch_article
 from xpdigest.prompts import (
     CLASSIFY_PROMPT_VERSION,
@@ -26,52 +27,13 @@ from xpdigest.prompts import (
 from xpdigest.triage import make_client
 
 MODEL = "claude-sonnet-5-5"
-MAX_TOKENS = 128000  # roundups can list dozens of projects; streaming keeps this safe
+MAX_TOKENS = 16000  # the largest answer so far (entry 78, 19 projects) was about 5,400
+                   # tokens; kept low because the daily cost guard reserves this much
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 VERDICTS = {"yes", "no", "maybe"}
 SCORES = ("novelty", "integration", "craft", "participation")
 _EXPERIENCE_LOOKUP = {t.lower(): t for t in EXPERIENCE_TYPES}
-
-# $ per million tokens (input, output). A fallback model may answer, so price each attempt.
-PRICES = {
-    "claude-sonnet-5-5": (2.00, 10.00),
-    "claude-sonnet-5": (2.00, 10.00),
-    "claude-opus-5-5": (4.00, 20.00),
-    "claude-opus-4-8": (5.00, 25.00),
-}
-
-
-class UsageTally:
-    """Adds up tokens and cost across a run, including refused or invalid answers."""
-
-    def __init__(self):
-        self.calls = self.input_tokens = self.output_tokens = 0
-        self.cost = 0.0
-        self.unpriced = set()
-
-    def add(self, usage, model: str) -> None:
-        self.calls += 1
-        attempts = getattr(usage, "iterations", None) or [usage]
-        for a in attempts:
-            m = getattr(a, "model", None) or model
-            tokens_in = (a.input_tokens + (getattr(a, "cache_creation_input_tokens", 0) or 0)
-                         + (getattr(a, "cache_read_input_tokens", 0) or 0))
-            self.input_tokens += tokens_in
-            self.output_tokens += a.output_tokens
-            if m in PRICES:
-                price_in, price_out = PRICES[m]
-                self.cost += (tokens_in * price_in + a.output_tokens * price_out) / 1e6
-            else:
-                self.unpriced.add(m)
-
-    def summary(self) -> str:
-        text = (f"API calls: {self.calls} | input tokens: {self.input_tokens:,} | "
-                f"output tokens: {self.output_tokens:,} | cost: ${self.cost:.2f}")
-        if self.unpriced:
-            text += f" (no price for {', '.join(sorted(self.unpriced))}; not included)"
-        return text
-
 
 class ClassifyFailed(Exception):
     """No usable answer for this entry. It is left without an articles row, so the next
@@ -155,14 +117,19 @@ def _answer_text(message) -> str:
 
 
 def classify_entry(client, entry, article_text: str | None, effort: str = "low",
-                   tally: UsageTally | None = None) -> tuple[list[dict], str, object]:
+                   budget: Budget | None = None) -> tuple[list[dict], str, object]:
     """Send one item to Sonnet. Returns (validated projects, model that answered, usage).
-    tally, if given, records the tokens even when the answer is then rejected."""
+    budget, if given, is checked before the call (BudgetExceeded stops it) and records the
+    cost even when the answer is then rejected."""
+    user_message = classify_user_message(entry, article_text)
+    if budget is not None:
+        budget.check(worst_case(estimate_tokens(CLASSIFY_SYSTEM, user_message), MAX_TOKENS,
+                                MODEL, fallback=True))
     with client.beta.messages.stream(
         model=MODEL,
         max_tokens=MAX_TOKENS,
         system=CLASSIFY_SYSTEM,
-        messages=[{"role": "user", "content": classify_user_message(entry, article_text)}],
+        messages=[{"role": "user", "content": user_message}],
         output_config={
             "effort": effort,
             "format": {"type": "json_schema", "schema": CLASSIFY_SCHEMA},
@@ -171,8 +138,8 @@ def classify_entry(client, entry, article_text: str | None, effort: str = "low",
         fallbacks="default",
     ) as stream:
         message = stream.get_final_message()
-    if tally is not None and message.usage is not None:
-        tally.add(message.usage, message.model)
+    if budget is not None:
+        budget.record(message.usage, message.model, entry_id=entry["id"])
 
     if message.stop_reason == "refusal":
         category = getattr(message.stop_details, "category", None) if message.stop_details else None
@@ -268,16 +235,21 @@ def main() -> None:
         return
 
     client = make_client()
-    tally = UsageTally()
-    failed = []
+    budget = Budget(conn, "classify")
+    failed, set_aside, stopped = [], [], None
     for entry in entries:
         fetched = fetch_article(entry["url"])
         try:
-            projects, model, _usage = classify_entry(client, entry, fetched.text, tally=tally)
+            projects, model, _usage = classify_entry(client, entry, fetched.text, budget=budget)
+        except BudgetExceeded as exc:
+            stopped = exc
+            break
         except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as exc:
             raise SystemExit(f"API key rejected: {exc.message}")
         except (anthropic.APIError, ClassifyFailed, json.JSONDecodeError) as exc:
-            failed.append((entry, exc))
+            count = db.record_failure(conn, entry["id"], "classify", str(exc))
+            conn.commit()
+            (set_aside if count >= db.MAX_FAILURES else failed).append((entry, exc))
             print(f"\n[FAILED] #{entry['id']} {entry['title']} - {exc}")
             continue
         finally:
@@ -289,16 +261,22 @@ def main() -> None:
             fetch_status=fetched.status, image_url=fetched.image_url, model=model,
             prompt_version=CLASSIFY_PROMPT_VERSION, projects=projects,
         )
+        db.clear_failure(conn, entry["id"], "classify")
         conn.commit()  # save each result as it arrives, so a crash loses nothing
         print_projects(entry, fetched, model, projects)
 
     report(conn)
-    if failed:
-        print(f"\nNot classified this run (will be retried next run): {len(failed)}")
-        for entry, exc in failed:
-            kind = "refused" if isinstance(exc, Refused) else "error"
-            print(f"  #{entry['id']} [{kind}] {entry['title']} - {exc}")
-    print("\n" + tally.summary())
+    for label, items in (("Not classified this run (will be retried next run)", failed),
+                         (f"Set aside after {db.MAX_FAILURES} failures (retry with --entry ID)",
+                          set_aside)):
+        if items:
+            print(f"\n{label}: {len(items)}")
+            for entry, exc in items:
+                kind = "refused" if isinstance(exc, Refused) else "error"
+                print(f"  #{entry['id']} [{kind}] {entry['title']} - {exc}")
+    if stopped:
+        print("\n" + stopped_message("classify", stopped))
+    print("\n" + budget.summary())
     conn.close()
 
 
