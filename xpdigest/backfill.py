@@ -102,8 +102,9 @@ def entries_needing_triage(conn: sqlite3.Connection, stage: str,
                            limit: int | None = None) -> list[sqlite3.Row]:
     sql = f"""SELECT e.* FROM entries e LEFT JOIN triage t ON t.entry_id = e.id
               WHERE t.entry_id IS NULL AND e.origin = 'backfill' AND e.backfill_stage = ?
-              AND {db._not_given_up('triage')} ORDER BY e.id"""
-    params: list = [stage]
+              AND {db._not_given_up('triage')}
+              ORDER BY e.feed_url = ? DESC, e.id"""  # hand-picked pages first
+    params: list = [stage, sitemaps.HAND_PICKED]
     if limit is not None:
         sql += " LIMIT ?"
         params.append(limit)
@@ -210,7 +211,7 @@ def entries_to_submit(conn: sqlite3.Connection, stage: str) -> list[sqlite3.Row]
               AND t.verdict IN ('yes', 'maybe') AND a.entry_id IS NULL
               AND (b.entry_id IS NULL OR b.status = 'requeue')
               AND {db._not_given_up('classify')}
-            ORDER BY e.id""", (stage,)).fetchall()
+            ORDER BY e.feed_url = ? DESC, e.id""", (stage, sitemaps.HAND_PICKED)).fetchall()
 
 
 def batch_max_tokens(article_text: str) -> int:
@@ -491,13 +492,14 @@ def print_status(conn: sqlite3.Connection, stage: str) -> dict:
 # ---- command line ------------------------------------------------------------------------
 
 def run(conn: sqlite3.Connection, stage: str, client, limit: int | None, minutes: float) -> None:
-    """One scheduled batch of work: discover once, triage, collect, retry, submit."""
+    """One scheduled batch of work: discover once, triage, collect, retry, submit.
+    limit (for trial runs) caps both the entries triaged and the pages fetched."""
     deadline = time.monotonic() + minutes * 60
     if not conn.execute("SELECT 1 FROM entries WHERE backfill_stage = ? LIMIT 1", (stage,)).fetchone():
         discover(conn, stage)
     triage_budget = Budget(conn, "backfill-triage", pool=POOL, stage=stage)
     budget = Budget(conn, "backfill-classify", pool=POOL, stage=stage)
-    print("triage:", dict(triage(conn, stage, client, triage_budget, deadline=deadline)))
+    print("triage:", dict(triage(conn, stage, client, triage_budget, limit, deadline)))
     print("collect:", dict(collect(conn, client, {stage: budget})))
     print("retry:", dict(retry_sync(conn, stage, client, budget, deadline=deadline)))
     print("submit:", dict(submit(conn, stage, client, budget, limit=limit, deadline=deadline)))
@@ -511,8 +513,8 @@ def main() -> None:
                         choices=["run", "discover", "triage", "collect", "submit", "status"])
     parser.add_argument("--stage", required=True, choices=sorted(sitemaps.STAGES))
     parser.add_argument("--limit", type=int,
-                        help="triage: at most this many entries; run/submit: at most this many "
-                             "pages fetched for the batch")
+                        help="triage: at most this many entries; submit: at most this many "
+                             "pages fetched for the batch; run: both")
     parser.add_argument("--minutes", type=float, default=80,
                         help="run/triage/submit: stop starting new work after this long")
     parser.add_argument("--check-complete", action="store_true",

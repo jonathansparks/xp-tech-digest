@@ -547,3 +547,12 @@ def test_status_check_complete_exit_codes(conn, monkeypatch, tmp_path):
     c.commit()
     c.close()
     assert exit_code() == 0
+
+
+def test_hand_picked_pages_are_triaged_and_fetched_first(conn, monkeypatch):
+    backfill.store_found(conn, "bizbash", [
+        sitemaps.Found("https://www.bizbash.com/event-tech/a", "2025-01-01", "BizBash", "sm"),
+        sitemaps.Found("https://www.eventmarketer.com/article/grand-ex", None, "Event Marketer",
+                       sitemaps.HAND_PICKED)])
+    first = backfill.entries_needing_triage(conn, "bizbash", limit=1)
+    assert first[0]["url"] == "https://www.eventmarketer.com/article/grand-ex"
