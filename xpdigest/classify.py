@@ -44,6 +44,10 @@ class Refused(ClassifyFailed):
     """Every model in the fallback chain declined."""
 
 
+class CutOff(ClassifyFailed):
+    """The answer hit max_tokens before it was complete."""
+
+
 def _clean_str(value):
     if value is None:
         return None
@@ -116,6 +120,41 @@ def _answer_text(message) -> str:
     return "".join(b.text for b in message.content if b.type == "text")
 
 
+def request_params(user_message: str, max_tokens: int = MAX_TOKENS, effort: str = "low") -> dict:
+    """The Messages API parameters for one classify request. Shared by the synchronous call
+    below and the backfill's Message Batches (Stage 6), so both send the same prompt,
+    schema and effort. Batches add nothing; the synchronous call adds streaming and
+    server-side fallback, which batches don't support."""
+    return {
+        "model": MODEL,
+        "max_tokens": max_tokens,
+        "system": CLASSIFY_SYSTEM,
+        "messages": [{"role": "user", "content": user_message}],
+        "output_config": {
+            "effort": effort,
+            "format": {"type": "json_schema", "schema": CLASSIFY_SCHEMA},
+        },
+    }
+
+
+def parse_answer(message) -> list[dict]:
+    """Validated projects from a finished response, or ClassifyFailed (Refused, CutOff)."""
+    if message.stop_reason == "refusal":
+        category = getattr(message.stop_details, "category", None) if message.stop_details else None
+        raise Refused(f"declined (category={category})")
+    if message.stop_reason == "max_tokens":
+        raise CutOff("answer cut off at max_tokens")
+
+    try:
+        answer = json.loads(_answer_text(message))
+    except json.JSONDecodeError as exc:
+        raise ClassifyFailed(f"answer is not valid JSON: {exc}")
+    raw_projects = answer.get("projects")
+    if not isinstance(raw_projects, list) or not raw_projects:
+        raise ClassifyFailed("answer has no projects")
+    return [validate_project(p) for p in raw_projects]
+
+
 def classify_entry(client, entry, article_text: str | None, effort: str = "low",
                    budget: Budget | None = None) -> tuple[list[dict], str, object]:
     """Send one item to Sonnet. Returns (validated projects, model that answered, usage).
@@ -126,35 +165,17 @@ def classify_entry(client, entry, article_text: str | None, effort: str = "low",
         budget.check(worst_case(estimate_tokens(CLASSIFY_SYSTEM, user_message), MAX_TOKENS,
                                 MODEL, fallback=True))
     with client.beta.messages.stream(
-        model=MODEL,
-        max_tokens=MAX_TOKENS,
-        system=CLASSIFY_SYSTEM,
-        messages=[{"role": "user", "content": user_message}],
-        output_config={
-            "effort": effort,
-            "format": {"type": "json_schema", "schema": CLASSIFY_SCHEMA},
-        },
+        **request_params(user_message, MAX_TOKENS, effort),
         betas=[FALLBACK_BETA],
         fallbacks="default",
     ) as stream:
         message = stream.get_final_message()
     if budget is not None:
         budget.record(message.usage, message.model, entry_id=entry["id"])
-
     if message.stop_reason == "refusal":
         category = getattr(message.stop_details, "category", None) if message.stop_details else None
         raise Refused(f"declined by every model (category={category})")
-    if message.stop_reason == "max_tokens":
-        raise ClassifyFailed("answer cut off at max_tokens")
-
-    try:
-        answer = json.loads(_answer_text(message))
-    except json.JSONDecodeError as exc:
-        raise ClassifyFailed(f"answer is not valid JSON: {exc}")
-    raw_projects = answer.get("projects")
-    if not isinstance(raw_projects, list) or not raw_projects:
-        raise ClassifyFailed("answer has no projects")
-    return [validate_project(p) for p in raw_projects], message.model, message.usage
+    return parse_answer(message), message.model, message.usage
 
 
 def print_projects(entry, fetched: ArticleFetch, model: str, projects: list[dict]) -> None:

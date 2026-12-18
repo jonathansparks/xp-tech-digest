@@ -276,3 +276,274 @@ def test_stage_without_a_cap_refuses_to_spend(conn, monkeypatch):
         Budget(conn, "backfill-triage", pool="backfill", stage="designboom")
     monkeypatch.setenv("XPD_BACKFILL_CAP_DESIGNBOOM", "12")
     assert Budget(conn, "backfill-triage", pool="backfill", stage="designboom").cap == 12.0
+
+
+# ---------- step 4: batch submit, collect, retries (fake Message Batches client) ----------
+
+from xpdigest.fetch import ArticleFetch, PageMeta
+
+ANSWER = json.dumps({"projects": [project("Kinetic wall")]})
+ARTICLE = "A kinetic wall of 120 servo louvres ripples as visitors walk past it. " * 40
+
+
+def message(text=ANSWER, stop="end_turn", model="claude-sonnet-5-5"):
+    return SimpleNamespace(stop_reason=stop, model=model, stop_details=None,
+                           usage=SimpleNamespace(input_tokens=5000, output_tokens=500),
+                           content=[SimpleNamespace(type="text", text=text)] if text else [])
+
+
+def succeeded(msg=None):
+    return SimpleNamespace(type="succeeded", message=msg or message())
+
+
+def errored(kind="api_error"):
+    return SimpleNamespace(type="errored", error=SimpleNamespace(
+        error=SimpleNamespace(type=kind, message="boom")))
+
+
+class FakeBatches:
+    """Stands in for client.messages.batches. finish() decides each item's outcome."""
+
+    def __init__(self):
+        self.batches, self.deleted, self.sent = {}, [], []
+
+    def create(self, requests):
+        bid = f"msgbatch_{len(self.batches) + 1}"
+        self.sent.append(list(requests))
+        self.batches[bid] = {"status": "in_progress",
+                             "ids": [r["custom_id"] for r in requests], "results": {}}
+        return SimpleNamespace(id=bid)
+
+    def finish(self, bid, outcome=lambda custom_id: succeeded()):
+        b = self.batches[bid]
+        b["status"] = "ended"
+        b["results"] = {cid: outcome(cid) for cid in b["ids"]}
+
+    def list(self, limit=20):
+        return iter([SimpleNamespace(id=k, processing_status=v["status"])
+                     for k, v in reversed(self.batches.items()) if k not in self.deleted])
+
+    def retrieve(self, bid):
+        return SimpleNamespace(id=bid, processing_status=self.batches[bid]["status"])
+
+    def results(self, bid):
+        return iter([SimpleNamespace(custom_id=c, result=r)
+                     for c, r in self.batches[bid]["results"].items()])
+
+    def delete(self, bid):
+        self.deleted.append(bid)
+
+
+class FakeClient:
+    def __init__(self):
+        self.messages = SimpleNamespace(batches=FakeBatches())
+        self.sync_calls = 0
+
+
+def fake_fetch(monkeypatch, status="ok"):
+    def fetch_article(url):
+        meta = PageMeta(title=f"Real title of {url}", description="Meta description.",
+                        published_at="2025-06-01T10:00:00Z")
+        if status != "ok":
+            return ArticleFetch(status, None, None, meta if status == "no_text" else None)
+        return ArticleFetch("ok", ARTICLE, "https://img/x.jpg", meta)
+    monkeypatch.setattr(backfill, "fetch_article", fetch_article)
+
+
+def backfill_entries(conn, n, stage="bizbash"):
+    found = [sitemaps.Found(f"https://www.bizbash.com/event-tech/story-{i}", "2025-05-01",
+                            "BizBash", "sm") for i in range(n)]
+    backfill.store_found(conn, stage, found)
+    ids = [r[0] for r in conn.execute("SELECT id FROM entries WHERE backfill_stage = ? ORDER BY id",
+                                      (stage,))]
+    for eid in ids:
+        db.insert_triage(conn, eid, {"verdict": "maybe", "reason": "r"}, "m", 1, basis="url")
+    conn.commit()
+    return ids
+
+
+def classify_budget(conn):
+    return Budget(conn, "backfill-classify", limit=100, pool="backfill", stage="bizbash")
+
+
+def test_submit_then_collect_classifies_and_records_batch_cost(conn, monkeypatch):
+    fake_fetch(monkeypatch)
+    ids = backfill_entries(conn, 3)
+    client, budget = FakeClient(), classify_budget(conn)
+    assert backfill.submit(conn, "bizbash", client, budget)["submitted"] == 3
+
+    sent = client.messages.batches.sent[0]
+    params = sent[0]["params"]
+    assert "stream" not in params and "fallbacks" not in params
+    assert params["output_config"]["format"]["type"] == "json_schema"
+    assert params["output_config"]["effort"] == "low"
+    assert BATCH_MIN <= params["max_tokens"] <= BATCH_MAX
+    assert "<title>Real title of" in params["messages"][0]["content"]
+    assert conn.execute("SELECT title, published_at FROM entries WHERE id = ?", (ids[0],)).fetchone()[0].startswith("Real title")
+    assert backfill.stage_status(conn, "bizbash")["open batches"] == 1
+
+    # Still processing: nothing collected, nothing sent again.
+    assert backfill.collect(conn, client, {"bizbash": budget})["still processing"] == 1
+    assert backfill.submit(conn, "bizbash", client, budget)["fetched"] == 0
+
+    client.messages.batches.finish("msgbatch_1")
+    counts = backfill.collect(conn, client, {"bizbash": budget})
+    assert counts["classified"] == 3 and counts["batches collected"] == 1
+    assert client.messages.batches.deleted == ["msgbatch_1"]
+    # 5,000 in + 500 out at Sonnet batch prices ($1 / $5 per million) = $0.0075 each.
+    assert budget.stage_spent() == pytest.approx(3 * 0.0075)
+    assert budget.stage_reserved() == 0
+    rows = conn.execute("SELECT basis, fetch_status, image_url FROM articles").fetchall()
+    assert [tuple(r) for r in rows] == [("full_text", "ok", "https://img/x.jpg")] * 3
+
+    # Collecting again (say, after a crash) changes nothing and records no more cost.
+    conn.execute("UPDATE batches SET status = 'open'")
+    backfill.collect(conn, client, {"bizbash": budget})
+    assert budget.stage_spent() == pytest.approx(3 * 0.0075)
+    assert conn.execute("SELECT COUNT(*) FROM projects").fetchone()[0] == 3
+
+
+BATCH_MIN, BATCH_MAX = backfill.BATCH_MIN_TOKENS, backfill.BATCH_MAX_TOKENS
+
+
+def test_fetch_failure_is_recorded_and_not_classified(conn, monkeypatch):
+    fake_fetch(monkeypatch, status="http_error")
+    backfill_entries(conn, 1)
+    client = FakeClient()
+    counts = backfill.submit(conn, "bizbash", client, classify_budget(conn))
+    assert counts["fetch http_error"] == 1 and client.messages.batches.sent == []
+    row = conn.execute("SELECT basis, fetch_status FROM articles").fetchone()
+    assert tuple(row) == ("feed_summary", "http_error")
+    assert conn.execute("SELECT COUNT(*) FROM projects").fetchone()[0] == 0
+    assert backfill.stage_status(conn, "bizbash")["complete"]
+
+
+def test_each_result_type_lands_in_the_right_state(conn, monkeypatch):
+    fake_fetch(monkeypatch)
+    ids = backfill_entries(conn, 6)
+    client, budget = FakeClient(), classify_budget(conn)
+    backfill.submit(conn, "bizbash", client, budget)
+    outcomes = {
+        f"bf-e{ids[0]}": succeeded(),
+        f"bf-e{ids[1]}": succeeded(message(text=None, stop="refusal")),
+        f"bf-e{ids[2]}": succeeded(message(text='{"projects": [', stop="max_tokens")),
+        f"bf-e{ids[3]}": errored("api_error"),
+        f"bf-e{ids[4]}": errored("invalid_request_error"),
+        f"bf-e{ids[5]}": SimpleNamespace(type="expired"),
+    }
+    client.messages.batches.finish("msgbatch_1", lambda cid: outcomes[cid])
+    backfill.collect(conn, client, {"bizbash": budget})
+    status = dict(conn.execute("SELECT entry_id, status FROM batch_items").fetchall())
+    assert [status[i] for i in ids] == ["done", "retry_sync", "retry_sync", "requeue",
+                                       "set_aside", "requeue"]
+    # The requeued ones go out again in the next batch; the others don't.
+    backfill.submit(conn, "bizbash", client, budget)
+    assert sorted(r["custom_id"] for r in client.messages.batches.sent[1]) == sorted(
+        [f"bf-e{ids[3]}", f"bf-e{ids[5]}"])
+
+
+def test_refused_item_is_retried_synchronously_with_fallback(conn, monkeypatch):
+    fake_fetch(monkeypatch)
+    ids = backfill_entries(conn, 2)
+    client, budget = FakeClient(), classify_budget(conn)
+    backfill.submit(conn, "bizbash", client, budget)
+    client.messages.batches.finish("msgbatch_1", lambda cid: succeeded(message(text=None, stop="refusal")))
+    backfill.collect(conn, client, {"bizbash": budget})
+
+    calls = []
+
+    def classify_entry(client, entry, text, budget=None):
+        calls.append(entry["id"])
+        if entry["id"] == ids[1]:
+            raise backfill.Refused("declined by every model")
+        return [project("Recovered")], "claude-opus-4-8", None
+    monkeypatch.setattr(backfill, "classify_entry", classify_entry)
+    counts = backfill.retry_sync(conn, "bizbash", client, budget)
+    assert calls == ids and counts == {"classified": 1, "refused, set aside": 1}
+    status = dict(conn.execute("SELECT entry_id, status FROM batch_items").fetchall())
+    assert status == {ids[0]: "done", ids[1]: "set_aside"}
+    assert backfill.stage_status(conn, "bizbash")["complete"]
+
+
+def test_orphan_batch_is_adopted_and_nothing_is_paid_for_twice(conn, monkeypatch):
+    """Test 7: a run crashes after the batch is sent but before it is recorded."""
+    fake_fetch(monkeypatch)
+    ids = backfill_entries(conn, 2)
+    client, budget = FakeClient(), classify_budget(conn)
+
+    real_execute = conn.execute
+    def crash_on_batch_insert(sql, *args):
+        if sql.startswith("INSERT INTO batches"):
+            raise RuntimeError("runner died")
+        return real_execute(sql, *args)
+    wrapped = SimpleNamespace(execute=crash_on_batch_insert, executemany=conn.executemany,
+                              commit=conn.commit)
+    with pytest.raises(RuntimeError):
+        backfill.submit(wrapped, "bizbash", client, budget)
+    assert conn.execute("SELECT COUNT(*) FROM batches").fetchone()[0] == 0
+
+    # Next run, batch still processing: submit refuses to send the same entries again.
+    assert backfill.submit(conn, "bizbash", client, budget) == {"waiting": 1}
+    assert len(client.messages.batches.sent) == 1
+
+    # The batch ends: collect adopts it, stores both results once and records their cost.
+    client.messages.batches.finish("msgbatch_1")
+    counts = backfill.collect(conn, client, {"bizbash": budget})
+    assert counts["classified"] == 2
+    assert conn.execute("SELECT COUNT(*) FROM projects").fetchone()[0] == 2
+    assert budget.stage_spent() == pytest.approx(2 * 0.0075)
+    assert backfill.submit(conn, "bizbash", client, budget)["fetched"] == 0
+    assert backfill.stage_status(conn, "bizbash")["complete"]
+
+
+def test_a_batch_from_someone_else_is_left_alone(conn):
+    client = FakeClient()
+    client.messages.batches.create([{"custom_id": "other-app-1", "params": {}}])
+    client.messages.batches.finish("msgbatch_1")
+    backfill.collect(conn, client, {})
+    row = conn.execute("SELECT stage, status FROM batches").fetchone()
+    assert tuple(row) == (backfill.NOT_OURS, "collected")
+    assert client.messages.batches.deleted == []
+
+
+def test_cap_stops_submit_before_any_batch_is_sent(conn, monkeypatch):
+    """Test 8: a stage cap smaller than one item's worst case sends nothing."""
+    monkeypatch.setenv("XPD_BACKFILL_CAP_BIZBASH", "0.05")
+    fake_fetch(monkeypatch)
+    backfill_entries(conn, 3)
+    client = FakeClient()
+    budget = Budget(conn, "backfill-classify", limit=100, pool="backfill", stage="bizbash")
+    # Each item: ~6k input tokens at $1/M plus 2,000-8,000 output tokens at $5/M = ~$0.016+.
+    budget.conn.execute("INSERT INTO api_spend (at, step, model, cost, pool, stage) VALUES "
+                        "('2026-01-01', 'x', 'm', 0.04, 'backfill', 'bizbash')")
+    counts = backfill.submit(conn, "bizbash", client, budget)
+    assert counts["stopped at limit"] == 1 and client.messages.batches.sent == []
+    assert conn.execute("SELECT COUNT(*) FROM batches").fetchone()[0] == 0
+
+
+def test_status_check_complete_exit_codes(conn, monkeypatch, tmp_path):
+    """Test 10: 0 when the stage is done, 3 while anything is left."""
+    import sys as _sys
+    path = tmp_path / "test.db"  # the conn fixture's file
+    backfill_entries(conn, 1)
+    conn.close()
+
+    def exit_code():
+        monkeypatch.setattr(_sys, "argv", ["backfill", "status", "--stage", "bizbash",
+                                           "--check-complete", "--db", str(path)])
+        with pytest.raises(SystemExit) as exc:
+            backfill.main()
+        return exc.value.code
+
+    assert exit_code() == 3  # one entry passed triage and isn't read yet
+    c = db.connect(path)
+    eid = c.execute("SELECT id FROM entries").fetchone()[0]
+    c.execute("INSERT INTO batches VALUES ('msgbatch_x', 'bizbash', '2026-01-01', 1, 0.1, 'open', NULL)")
+    db.insert_classification(c, eid, basis="full_text", fetch_status="ok", image_url=None,
+                             model="m", prompt_version=4, projects=[project("P")])
+    c.commit()
+    assert exit_code() == 3  # read, but a batch is still open
+    c.execute("UPDATE batches SET status = 'collected'")
+    c.commit()
+    c.close()
+    assert exit_code() == 0

@@ -167,3 +167,72 @@ def test_article_text_never_reaches_disk_or_logs(scenario, tmp_path, monkeypatch
     rows = check.execute("SELECT COUNT(*) FROM articles").fetchone()[0]
     check.close()
     assert rows == (1 if scenario == "success" else 0)
+
+
+# ---- Stage 6: the backfill's batch path ------------------------------------------------
+
+def test_backfill_batch_text_never_reaches_disk_or_logs(tmp_path, monkeypatch, capsys, caplog):
+    """Test 4 of the Stage 6 plan. The page is fetched and parsed for real, sent in a fake
+    Message Batch, collected, and the database exported to SQL text as the workflow does.
+    The marker must reach the batch request and nothing else."""
+    from xpdigest import backfill, sitemaps, sync
+
+    caplog.set_level(logging.DEBUG)
+    started = time.time() - 1
+    for var in ("TMP", "TEMP", "TMPDIR"):
+        monkeypatch.setenv(var, str(tmp_path))
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    written = []
+    real_open = builtins.open
+
+    def recording_open(file, mode="r", *args, **kwargs):
+        if any(c in mode for c in "wax+"):
+            written.append(file)
+        return real_open(file, mode, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", recording_open)
+    monkeypatch.setattr(io, "open", recording_open)
+
+    allow_all = urllib.robotparser.RobotFileParser()
+    allow_all.allow_all = True
+    monkeypatch.setattr(fetch, "_robots_for", lambda url: allow_all)
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=None: FakeResponse())
+
+    db_path = tmp_path / "test.db"
+    conn = db.connect(db_path)
+    backfill.store_found(conn, "bizbash", [sitemaps.Found(URL, "2025-01-01", "BizBash", "sm")])
+    db.insert_triage(conn, 1, {"verdict": "yes", "reason": "r"}, "m", 1, basis="url")
+    conn.commit()
+
+    sent = []
+    message = SimpleNamespace(stop_reason="end_turn", model=classify.MODEL, stop_details=None,
+                              usage=SimpleNamespace(input_tokens=100, output_tokens=10),
+                              content=[SimpleNamespace(type="text", text=ANSWER)])
+    batches = SimpleNamespace(
+        create=lambda requests: sent.extend(requests) or SimpleNamespace(id="msgbatch_1"),
+        list=lambda limit=20: iter([SimpleNamespace(id="msgbatch_1", processing_status="ended")]),
+        retrieve=lambda bid: SimpleNamespace(id=bid, processing_status="ended"),
+        results=lambda bid: iter([SimpleNamespace(
+            custom_id="bf-e1", result=SimpleNamespace(type="succeeded", message=message))]),
+        delete=lambda bid: None)
+    client = SimpleNamespace(messages=SimpleNamespace(batches=batches))
+    budget = backfill.Budget(conn, "backfill-classify", limit=10, pool="backfill", stage="bizbash")
+
+    backfill.submit(conn, "bizbash", client, budget)
+    backfill.collect(conn, client, {"bizbash": budget})
+    conn.close()
+    sync.export(db_path, tmp_path / "xpdigest.sql")
+    out = capsys.readouterr()
+
+    assert sent and MARKER in sent[0]["params"]["messages"][0]["content"], \
+        "article text never reached the batch request"
+    assert MARKER not in out.out + out.err, "article text appeared in printed output"
+    assert MARKER not in caplog.text, "article text appeared in log output"
+    candidates = set(tmp_path.rglob("*")) | set(written) | set(_recently_changed_project_files(started))
+    hits = _files_containing_marker(candidates)
+    assert not hits, f"article text written to disk: {hits}"
+    check = db.connect(db_path)
+    assert check.execute("SELECT COUNT(*) FROM projects").fetchone()[0] == 1
+    assert check.execute("SELECT title FROM entries").fetchone()[0] == "Kinetic wall"
+    check.close()
