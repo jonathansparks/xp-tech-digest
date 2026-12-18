@@ -556,3 +556,25 @@ def test_hand_picked_pages_are_triaged_and_fetched_first(conn, monkeypatch):
                        sitemaps.HAND_PICKED)])
     first = backfill.entries_needing_triage(conn, "bizbash", limit=1)
     assert first[0]["url"] == "https://www.eventmarketer.com/article/grand-ex"
+
+
+def test_reset_redoes_old_prompt_results_but_not_open_batches(conn, monkeypatch):
+    fake_fetch(monkeypatch)
+    ids = backfill_entries(conn, 3)
+    client, budget = FakeClient(), classify_budget(conn)
+    backfill.submit(conn, "bizbash", client, budget, limit=2)
+    client.messages.batches.finish("msgbatch_1")
+    backfill.collect(conn, client, {"bizbash": budget})
+    backfill.submit(conn, "bizbash", client, budget)          # third entry: batch still open
+    # Pretend the first two were classified with the previous prompt.
+    conn.execute("UPDATE articles SET prompt_version = prompt_version - 1")
+    conn.commit()
+    spent = budget.stage_spent()
+
+    assert backfill.reset_old_results(conn, "bizbash") == 2
+    assert conn.execute("SELECT COUNT(*) FROM projects").fetchone()[0] == 0
+    assert [r[0] for r in conn.execute("SELECT entry_id FROM batch_items")] == [ids[2]]
+    assert sorted(r["id"] for r in backfill.entries_to_submit(conn, "bizbash")) == ids[:2]
+    assert conn.execute("SELECT COUNT(*) FROM triage").fetchone()[0] == 3
+    assert budget.stage_spent() == spent                       # spend history kept
+    assert backfill.reset_old_results(conn, "bizbash") == 0    # nothing left to reset

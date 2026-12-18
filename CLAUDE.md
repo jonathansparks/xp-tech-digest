@@ -23,10 +23,25 @@ Ideas not yet scheduled:
 ## Known issues
 Resolved in prompt v4 (2026-12-17): yes/maybe projects with a fabricator but no agency went from 9 to 6. Upfront with Amazon Canada (Makers Inc) and Maybelline Girl Grip (Events by 210) now credit the agency.
 
+Resolved in prompt v5 (2026-12-18), tested by batch on the 39 test-3 backfill entries plus
+entries 78, 81, 89, 100, 108, Noor Riyadh and D&AD:
+- T-Mobile Formula 1 Garage now credits NRG Experiential as agency (both runs); Matrix
+  (Gradient Experience) and Samsung CES (MC²) stay stable.
+- Entry 78: Lanterns, Hyperboost and Google Gemini Workshop now get null year.
+- Visa's Roblox Louvre is no; the drone-tips article's five shows now differ in scores.
+- Festival merge: the Noor Riyadh article names no individual works (theme and curators
+  only), so one project is correct for that text. v5 adds the rule for festivals that do.
+- Awards lists: feed triage v2 and URL triage v2 pass them as maybe (12 feed entries moved
+  no → maybe; none of the 23 confirmed-yes entries is missed).
+
 Open:
-- T-Mobile Formula 1 Garage still has NRG as fabricator and no agency; Matrix Food For Soft and Samsung CES may move between runs. Left as is by decision (2026-12-17): credit edge cases aren't worth more prompt work, since the owner checks the article for any project worth following up.
-- project_year is guessed from neighbouring items in awards roundups. In entry 78 (BizBash Event Experience Awards) Teremana, Lanterns and Hyperboost get 2026 though their own write-ups give no year. Off by at most about a year; the rule asks for null.
-- Sonnet varies between runs on borderline roundup items: under v4, entry 89 (F1 Las Vegas) lost 3 maybe projects and moved 4 yes to maybe, and entry 108 lost 2 maybe projects. The prompt rules for these didn't change.
+- Entry 78: Teremana World Table still gets 2026 under v5 although its write-up gives no year.
+- Sonnet still varies between runs on roundups: under v5, entry 108 (GitHub Universe) gave 4
+  projects in one run and 2 in the other; entry 89 gave 10 in both runs, but not the same 10
+  (Bellagio speedboat race in one, Apple TV espresso bar as no in the other).
+- Roundups sometimes include a verdict-no row among their projects (Visa Roblox Louvre,
+  Apple TV espresso bar), though the prompt says to leave those out. Harmless: the digest
+  shows only yes and maybe.
 
 - VMSD's feed returned HTTP 415 on the second Actions run of 2026-12-18, two minutes after
   working on the first. Possibly rate limiting or a bot check. The health check flags it if it
@@ -35,9 +50,6 @@ Open:
   owner an email. No flags have been raised yet, so no issue exists.
 - `actions/deploy-pages@v4` and `actions/upload-pages-artifact@v4` give Node.js 20 deprecation
   warnings. GitHub forces them to run on Node 24 for now. Update them when newer versions come out.
-- Classify v4 can merge a festival article into one project instead of one per work. Seen in
-  the Stage 6 sample (2026-12-18): Designboom's Noor Riyadh 2025 light festival came back as
-  a single "Noor Riyadh 2025 light festival" project.
 - Billing errors (insufficient credits) are treated like ordinary API failures: they count
   toward the 2-failure set-aside, and a run where every call fails can still exit
   successfully. Auto-refill is on for now. Fix later: stop the run on credit errors, don't
@@ -122,7 +134,8 @@ Approved 2026-12-17. Builds on Stage 2a (Haiku triage, `triage` table, `python -
 ### Report after the run
 Per source: triage yes, triage maybe, entries confirmed yes (at least one yes project), entries ending maybe or no, and total projects. Plus a list of fetch failures with their status.
 
-### Prompt 1: triage (Haiku, Stage 2a, prompt version 1)
+### Prompt 1: triage (Haiku, Stage 2a, prompt version 2)
+v2 (2026-12-18): awards winners lists, shortlists and awards roundups are maybe.
 System:
 ```
 You screen news items for a research digest that tracks how agencies, brands,
@@ -141,7 +154,9 @@ yes: the item clearly describes a physical, in-person experience where
   complete).
 maybe: it is a physical experience and technology might be central, but the
   summary does not say enough; or it describes technology that might be
-  experienced in person.
+  experienced in person. Awards winners lists, shortlists and awards
+  roundups are maybe, not no: they often include activations and
+  installations.
 no: clearly outside scope, such as purely digital campaigns, product launches
   with no physical experience, architecture or interiors with no interactive
   or technological element, industry news, people moves, opinion pieces.
@@ -166,7 +181,7 @@ User message:
 ```
 Answer: `{"verdict": "yes" | "no" | "maybe", "reason": "string"}`
 
-### Prompt 2: classify (Sonnet, Stage 2b, prompt version 4)
+### Prompt 2: classify (Sonnet, Stage 2b, prompt version 5)
 v2 (2026-12-17): roundups must list every distinct work separately, never merge
 works from the same event, and include briefly mentioned items as maybe.
 v3 (2026-12-17): adds a title per project; credits are taken from anywhere in the
@@ -175,6 +190,14 @@ v4 (2026-12-17): adds project_year (stated years only, else null) and sends the
 publication date with the item;
 experiential agencies and producers go in agency by default, fabricator only when
 the text says they built, fabricated or engineered something.
+v5 (2026-12-18): festivals, group shows and the named zones of one event are roundups
+(one project per work or zone they describe); a roundup item is yes when the text says
+what the tech does, maybe when it names a technology or device, and left out only when it
+names neither; advice and how-to articles keep only specific named projects; scores are
+never copied between projects; purely digital experiences (Roblox, apps, livestreams) are
+no; agency is never null while fabricator names an experiential agency; roundup years come
+only from the item's own text. A first draft that also dropped "generically described"
+items lost real projects (a karaoke booth, Agentforce City) and was replaced.
 
 System:
 ```
@@ -190,13 +213,29 @@ implies. Never fill gaps from general knowledge.
 ## projects
 Return a list of projects. Most articles describe one project: return a list
 of one. When an article covers several distinct projects (a roundup, a
-festival guide, a list of highlights), return one entry per distinct project
-whose verdict is yes or maybe, each with its own full set of fields, and leave
-out the projects that are no. List every distinct work, installation or
-activation separately, even if the article gives it only one sentence. Never
-merge two works into one project because they appeared at the same event.
-When unsure whether a briefly mentioned item involves technology, include it
-as maybe. If nothing in the article is yes or maybe, return a list of one with
+festival or biennale, a light festival, a group exhibition, an awards list, a
+list of highlights), return one entry per distinct project whose verdict is
+yes or maybe, each with its own full set of fields, and leave out the
+projects that are no. List every distinct work, installation or activation
+separately, even if the article gives it only one sentence. Never merge two
+works into one project because they appeared at the same event: a festival
+that shows works by several artists is a roundup, and each work the text
+describes is its own project. The same goes for the zones, installations or
+activations of one event or venue when the text describes each one: list
+each separately. Describe a festival, exhibition or event as a single
+project only when the text describes no individual work or zone.
+Decide each item in a roundup on its own text, the same way every time:
+- yes when the text says what the technology does for visitors;
+- maybe when the text names a technology or a device (a booth, game, screen,
+  light show, projection, sensor, robot), or calls the item interactive or
+  immersive, without saying what it does;
+- leave the item out only when its text mentions none of these.
+Advice and how-to articles (tips, checklists, how to plan something) are
+different from roundups of events that took place: from an advice article,
+include an example only when it is a specific, named project (a brand, event
+or work) described in enough detail to score, and leave out generic examples
+and passing mentions.
+If nothing in the article is yes or maybe, return a list of one with
 verdict no that describes the article as a whole.
 
 ## title
@@ -217,7 +256,10 @@ no: not a physical experience, or technology is incidental (ordinary screens
   industry news, opinion).
 Software, apps, messaging or chat services used at an event are no unless
 visitors use the technology inside the physical space as part of the
-experience.
+experience. Purely digital experiences are no even when they are tied to a
+physical venue, brand or event: apps, websites, games and virtual worlds (for
+example a Roblox or metaverse version of a museum), livestreams, social
+filters.
 Artist and studio installations count even when there is no brand client.
 
 If verdict is no: set experience_type, every score and build_notes to null,
@@ -240,6 +282,10 @@ agency: the design or creative lead: agency, studio or artist. Experiential
 fabricator: whoever built or engineered it: fabricator, production company,
   or technical integrator. Put an experiential agency here only when the text
   says it built, fabricated or engineered something.
+Never leave agency null while fabricator names an experiential agency, event
+producer or studio. When the text names only one company as having made or
+produced the project, it goes in agency; put it in fabricator as well only
+when the text says it built, fabricated or engineered something.
 If several are named for agency or fabricator, separate them with "; " and
 give each role in parentheses, e.g. "Studio X (concept); Y Lab (interaction
 design)".
@@ -257,8 +303,10 @@ opened. Wording that clearly places the project at the time of publication
 ("this weekend", "opens next month", "now on view") counts as stating the
 year of the publication date. Otherwise use null: never assume the
 publication year, and use a year in an event or award name only when the
-text ties this project to that edition. For verdict no, still give the year
-if the text states it.
+text ties this project to that edition. In a roundup or awards list, take
+the year only from what the text says about that item: the year of the
+awards edition, of the article, or of other items in the list does not state
+this item's year. For verdict no, still give the year if the text states it.
 
 ## Scores (integers 1-5; for verdict yes or maybe, null for no)
 novelty: 1 = done to death (selfie mirror, generic LED tunnel, QR-code
@@ -270,6 +318,9 @@ craft: 1 = rough or off-the-shelf; 3 = competent; 5 = exceptional design and
   fabrication. Use null when the text gives no basis for judging execution.
 participation: 1 = visitors only watch; 3 = visitors trigger or choose
   something; 5 = visitors' actions substantially shape the experience.
+Score each project on its own text. Never copy a set of scores from one
+project to the next: when the text gives two projects different details,
+their scores reflect those differences.
 
 ## build_notes
 Mechanisms, materials, hardware and software named in the text, e.g.

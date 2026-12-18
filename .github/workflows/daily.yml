@@ -18,6 +18,10 @@ on:
         description: "Also write the digest and publish it to Pages"
         type: boolean
         default: false
+      reclassify:
+        description: "Also reclassify entries done with an older classify prompt (the daily limit still applies)"
+        type: boolean
+        default: false
 
 # Runs of this workflow never overlap: a second one waits for the first to finish.
 concurrency:
@@ -75,7 +79,12 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           XPD_DAILY_LIMIT_USD: ${{ vars.XPD_DAILY_LIMIT_USD }}
-        run: python -m xpdigest.classify
+        run: |
+          if [ "${{ inputs.reclassify }}" = "true" ]; then
+            python -m xpdigest.classify --reclassify
+          else
+            python -m xpdigest.classify
+          fi
 
       - name: Health check
         id: health

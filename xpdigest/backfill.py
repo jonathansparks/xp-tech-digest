@@ -198,6 +198,25 @@ def _fail(conn: sqlite3.Connection, entry_id: int, error: str, *, at_once: bool 
     return status
 
 
+# ---- reset after a prompt change ---------------------------------------------------------
+
+def reset_old_results(conn: sqlite3.Connection, stage: str) -> int:
+    """Delete the results of entries classified with an older classify prompt, so the next
+    run fetches and classifies them again. Triage verdicts and recorded spend are kept.
+    Entries waiting in an open batch are left alone. Returns how many entries were reset."""
+    ids = [r[0] for r in conn.execute(
+        """SELECT a.entry_id FROM articles a JOIN entries e ON e.id = a.entry_id
+           WHERE e.origin = 'backfill' AND e.backfill_stage = ? AND a.prompt_version < ?
+             AND a.entry_id NOT IN (SELECT entry_id FROM batch_items WHERE status = 'submitted')""",
+        (stage, CLASSIFY_PROMPT_VERSION))]
+    with conn:
+        for eid in ids:
+            conn.execute("DELETE FROM projects WHERE entry_id = ?", (eid,))
+            conn.execute("DELETE FROM articles WHERE entry_id = ?", (eid,))
+            conn.execute("DELETE FROM batch_items WHERE entry_id = ?", (eid,))
+    return len(ids)
+
+
 # ---- submit ------------------------------------------------------------------------------
 
 def entries_to_submit(conn: sqlite3.Connection, stage: str) -> list[sqlite3.Row]:
@@ -510,7 +529,8 @@ def run(conn: sqlite3.Connection, stage: str, client, limit: int | None, minutes
 def main() -> None:
     parser = argparse.ArgumentParser(description="Stage 6 backfill.")
     parser.add_argument("command",
-                        choices=["run", "discover", "triage", "collect", "submit", "status"])
+                        choices=["run", "discover", "triage", "collect", "submit", "status",
+                                 "reset"])
     parser.add_argument("--stage", required=True, choices=sorted(sitemaps.STAGES))
     parser.add_argument("--limit", type=int,
                         help="triage: at most this many entries; submit: at most this many "
@@ -533,6 +553,12 @@ def main() -> None:
         return
     if args.command == "discover":
         discover(conn, args.stage)
+        conn.close()
+        return
+    if args.command == "reset":
+        n = reset_old_results(conn, args.stage)
+        print(f"reset: {n} entries classified before prompt v{CLASSIFY_PROMPT_VERSION} "
+              "will be fetched and classified again")
         conn.close()
         return
 

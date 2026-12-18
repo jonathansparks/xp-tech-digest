@@ -31,9 +31,9 @@ on:
         options: [bizbash, designboom]
         default: bizbash
       command:
-        description: "run = everything; collect = only store finished batches; status = report only"
+        description: "run = everything; collect = only store finished batches; status = report only; reset = redo entries classified with an older prompt"
         type: choice
-        options: [run, collect, status]
+        options: [run, collect, status, reset]
         default: run
       limit:
         description: "At most this many pages fetched for this run's batch (blank = no limit)"
