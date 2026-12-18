@@ -34,7 +34,7 @@ from datetime import datetime, timezone
 
 import anthropic
 
-from xpdigest import db, fetch, sitemaps
+from xpdigest import classify, db, fetch, sitemaps
 from xpdigest.budget import (Budget, BudgetExceeded, estimate_tokens, stopped_message,
                              worst_case)
 from xpdigest.classify import (MODEL as CLASSIFY_MODEL, ClassifyFailed, CutOff, Refused,
@@ -54,7 +54,7 @@ NOT_OURS = "(not ours)"    # stage recorded for batches in the workspace that ar
 # The largest answer so far was about 5,400 tokens (entry 78, a 19-project roundup); a
 # 53,000-character awards roundup used 4,100. A smaller max_tokens keeps the worst-case
 # reservation small. An answer cut off at its limit is retried synchronously at 16k.
-BATCH_MIN_TOKENS, BATCH_MAX_TOKENS, CHARS_PER_ANSWER_TOKEN = 2000, 8000, 6
+BATCH_MIN_TOKENS, BATCH_MAX_TOKENS = classify.MIN_TOKENS, classify.MAX_TOKENS
 
 # BizBash's US and Canada industry-news roundups always go on to the full read: 5 of the
 # 18 stored before Stage 6 held yes or maybe projects. Since mid-2025 their URLs read
@@ -234,7 +234,7 @@ def entries_to_submit(conn: sqlite3.Connection, stage: str) -> list[sqlite3.Row]
 
 
 def batch_max_tokens(article_text: str) -> int:
-    return max(BATCH_MIN_TOKENS, min(BATCH_MAX_TOKENS, len(article_text) // CHARS_PER_ANSWER_TOKEN))
+    return classify.answer_max_tokens(article_text)  # the same rule as synchronous classify
 
 
 def unknown_batches_running(conn: sqlite3.Connection, client) -> list[str]:
@@ -432,7 +432,8 @@ def retry_sync(conn: sqlite3.Connection, stage: str, client, budget: Budget,
             counts[f"fetch {fetched.status}"] += 1
             continue
         try:
-            projects, model, _ = classify_entry(client, e, fetched.text, budget=budget)
+            projects, model, _ = classify_entry(client, e, fetched.text, budget=budget,
+                                                max_tokens=classify.RETRY_MAX_TOKENS)
         except BudgetExceeded as exc:
             print(stopped_message("backfill retry", exc))
             break

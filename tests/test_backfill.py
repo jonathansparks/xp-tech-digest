@@ -452,7 +452,8 @@ def test_refused_item_is_retried_synchronously_with_fallback(conn, monkeypatch):
 
     calls = []
 
-    def classify_entry(client, entry, text, budget=None):
+    def classify_entry(client, entry, text, budget=None, max_tokens=None):
+        assert max_tokens == backfill.classify.RETRY_MAX_TOKENS
         calls.append(entry["id"])
         if entry["id"] == ids[1]:
             raise backfill.Refused("declined by every model")

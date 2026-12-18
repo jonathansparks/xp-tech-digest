@@ -27,7 +27,20 @@ from xpdigest.prompts import (
 from xpdigest.triage import make_client
 
 MODEL = "claude-sonnet-5-5"
-MAX_TOKENS = 16000  # the largest answer so far (entry 78, 19 projects) was about 5,400
+# max_tokens per call scales with the article: chars / 6, kept between 2,000 and 8,000. The
+# budget reserves each call's worst case at that limit, so a typical article (under 12,000
+# characters) reserves about a quarter of what a flat 16k did. The largest answer so far
+# (entry 78, 19 projects) was about 5,400 tokens. An answer cut off at its limit is retried
+# once at RETRY_MAX_TOKENS.
+MIN_TOKENS = 2000
+MAX_TOKENS = 8000
+RETRY_MAX_TOKENS = 16000
+CHARS_PER_ANSWER_TOKEN = 6
+
+
+def answer_max_tokens(article_text: str | None) -> int:
+    """max_tokens for one classify call (sync or batch)."""
+    return max(MIN_TOKENS, min(MAX_TOKENS, len(article_text or "") // CHARS_PER_ANSWER_TOKEN))
                    # tokens; kept low because the daily cost guard reserves this much
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
@@ -155,17 +168,13 @@ def parse_answer(message) -> list[dict]:
     return [validate_project(p) for p in raw_projects]
 
 
-def classify_entry(client, entry, article_text: str | None, effort: str = "low",
-                   budget: Budget | None = None) -> tuple[list[dict], str, object]:
-    """Send one item to Sonnet. Returns (validated projects, model that answered, usage).
-    budget, if given, is checked before the call (BudgetExceeded stops it) and records the
-    cost even when the answer is then rejected."""
-    user_message = classify_user_message(entry, article_text)
+def _call(client, entry, user_message: str, max_tokens: int, effort: str,
+          budget: Budget | None):
     if budget is not None:
-        budget.check(worst_case(estimate_tokens(CLASSIFY_SYSTEM, user_message), MAX_TOKENS,
+        budget.check(worst_case(estimate_tokens(CLASSIFY_SYSTEM, user_message), max_tokens,
                                 MODEL, fallback=True))
     with client.beta.messages.stream(
-        **request_params(user_message, MAX_TOKENS, effort),
+        **request_params(user_message, max_tokens, effort),
         betas=[FALLBACK_BETA],
         fallbacks="default",
     ) as stream:
@@ -176,6 +185,24 @@ def classify_entry(client, entry, article_text: str | None, effort: str = "low",
         category = getattr(message.stop_details, "category", None) if message.stop_details else None
         raise Refused(f"declined by every model (category={category})")
     return parse_answer(message), message.model, message.usage
+
+
+def classify_entry(client, entry, article_text: str | None, effort: str = "low",
+                   budget: Budget | None = None,
+                   max_tokens: int | None = None) -> tuple[list[dict], str, object]:
+    """Send one item to Sonnet. Returns (validated projects, model that answered, usage).
+    max_tokens defaults to answer_max_tokens(article_text); an answer cut off at that limit
+    is retried once at RETRY_MAX_TOKENS. budget, if given, is checked before each call
+    against that call's worst case (BudgetExceeded stops it) and records the cost even when
+    the answer is then rejected."""
+    user_message = classify_user_message(entry, article_text)
+    limit = max_tokens or answer_max_tokens(article_text)
+    try:
+        return _call(client, entry, user_message, limit, effort, budget)
+    except CutOff:
+        if limit >= RETRY_MAX_TOKENS:
+            raise
+        return _call(client, entry, user_message, RETRY_MAX_TOKENS, effort, budget)
 
 
 def print_projects(entry, fetched: ArticleFetch, model: str, projects: list[dict]) -> None:
