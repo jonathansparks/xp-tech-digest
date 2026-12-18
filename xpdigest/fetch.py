@@ -16,7 +16,7 @@ import trafilatura
 
 from xpdigest.urls import normalize_url
 
-USER_AGENT = "xp-tech-digest/0.1"
+USER_AGENT = "xp-tech-digest/0.1 (+https://github.com/jonathansparks/xp-tech-digest)"
 SUMMARY_MAX = 500
 
 _robots_cache: dict[str, urllib.robotparser.RobotFileParser] = {}
