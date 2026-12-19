@@ -207,6 +207,11 @@ INSERT INTO "api_spend" VALUES(197,'2026-12-19T00:09:04+00:00','classify',450,'c
 INSERT INTO "api_spend" VALUES(198,'2026-12-19T00:09:08+00:00','classify',2084,'claude-sonnet-5-5',0.01686,'daily',NULL);
 INSERT INTO "api_spend" VALUES(199,'2026-12-19T00:09:26+00:00','classify',2085,'claude-sonnet-5-5',0.039704,'daily',NULL);
 INSERT INTO "api_spend" VALUES(200,'2026-12-19T00:09:34+00:00','classify',2090,'claude-sonnet-5-5',0.024334,'daily',NULL);
+INSERT INTO "api_spend" VALUES(201,'2026-12-19T11:30:21+00:00','triage',2092,'claude-haiku-5-5',0.0001272,'daily',NULL);
+INSERT INTO "api_spend" VALUES(202,'2026-12-19T11:30:21+00:00','triage',2093,'claude-haiku-5-5',0.0001094,'daily',NULL);
+INSERT INTO "api_spend" VALUES(203,'2026-12-19T11:30:22+00:00','triage',2094,'claude-haiku-5-5',1.08800000000000015e-04,'daily',NULL);
+INSERT INTO "api_spend" VALUES(204,'2026-12-19T11:30:23+00:00','triage',2095,'claude-haiku-5-5',0.0001104,'daily',NULL);
+INSERT INTO "api_spend" VALUES(205,'2026-12-19T11:30:23+00:00','triage',2096,'claude-haiku-5-5',1.13300000000000016e-04,'daily',NULL);
 CREATE TABLE articles (
     entry_id       INTEGER PRIMARY KEY REFERENCES entries(id),
     basis          TEXT NOT NULL CHECK (basis IN ('full_text', 'feed_summary')),
@@ -2430,6 +2435,11 @@ INSERT INTO "entries" VALUES(2088,'https://www.dezeen.com/2026/12/18/arca-debuts
 INSERT INTO "entries" VALUES(2089,'https://www.dezeen.com/2026/12/18/jpg-arq-clads-compact-lake-house-with-corrugated-metal-in-sao-paulo','JPG.Arq clads compact lake house with corrugated metal in São Paulo','JPG.Arq has completed a lake house using timber and corrugated metal on the shores of the Itupararanga Reservoir in Ibiúna, São Paulo, Brazil. The post JPG.Arq clads compact lake house with corrugated metal in São Paulo appeared first on Dezeen .','2026-12-18T18:10:42+00:00','Dezeen','https://www.dezeen.com/feed/','2026-12-18T22:22:58+00:00','feed',NULL);
 INSERT INTO "entries" VALUES(2090,'https://www.designboom.com/art/top-10-installations-2026','TOP 10 installations of 2026','from a monumental fog sculpture in paris to a broken eiffel tower in the nevada desert, these projects turn familiar places into unexpected encounters with art, architecture, and imagination. The post TOP 10 installations of 2026 appeared first on designboom .','2026-12-18T21:35:32+00:00','Designboom Art','https://www.designboom.com/art/feed/','2026-12-18T22:22:59+00:00','feed',NULL);
 INSERT INTO "entries" VALUES(2091,'https://www.designboom.com/design/sweet-n-savoury-studio-3d-print-hingeless-sunglasses-magnetic-loop-through-everything-999','sweet’n savoury studio 3D prints hingeless sunglasses that snap shut into magnetic loop','through everything (999) is a one-piece performance sunglass printed in glass-fibre nylon, with no hinges and no screws, but magnetic temple tips. The post sweet’n savoury studio 3D prints hingeless sunglasses that snap shut into magnetic loop appeared first on designboom .','2026-12-18T19:10:24+00:00','Designboom Design','https://www.designboom.com/design/feed/','2026-12-18T22:23:00+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2092,'https://hypebeast.com/2026/12/stabilo-swarovski-zirconia-embellished-boss-jewel-highlighter-release-info','STABILO Gives the Everyday Highlighter a Jeweled Swarovski® Zirconia-Embellished Glow-Up','Summary STABILO has introduced the limited-edition BOSS Jewel highlighter, updating its 1971 flat, anti-roll silhouette with a metallic casing embellished with Swarovski® ZirconiaAvailable in Radiant Gold with red ink and Elegant Silver with fluorescent pink ink, the release retains Anti-Dry-Out technology and a dual-width chisel tipRetailing for €69 EUR apiece in a dedicated presentation box, the edition builds on STABILO’s push into high-end collectible releases alongside collaborations with…','2026-12-19T08:00:35+00:00','Hypebeast Design','https://hypebeast.com/design/feed','2026-12-19T11:30:13+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2093,'https://www.dezeen.com/2026/12/19/centre-des-congres-nimes-3xn','Street bisects limestone-clad conference centre in Nîmes by 3XN','Danish studio 3XN has created a limestone-clad conference centre in Nîmes, France, which appears to have been cut in two by an existing road in the city''s historic centre. The post Street bisects limestone-clad conference centre in Nîmes by 3XN appeared first on Dezeen .','2026-12-19T11:00:00+00:00','Dezeen','https://www.dezeen.com/feed/','2026-12-19T11:30:15+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2094,'https://www.dezeen.com/2026/12/19/top-home-interiors-2026-review','The top 10 home interiors of 2026','From Sabine Marcelis''s loft apartment to a 19th-century sailor''s house, we''ve rounded up our 10 best home interiors from 2026. The post The top 10 home interiors of 2026 appeared first on Dezeen .','2026-12-19T10:00:00+00:00','Dezeen','https://www.dezeen.com/feed/','2026-12-19T11:30:15+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2095,'https://www.dezeen.com/2026/12/19/this-week-launched-review-2026','This week we launched our review of 2026','This week on Dezeen, we started rounding up all the best stories and projects on Dezeen this year for our 2026 review. The post This week we launched our review of 2026 appeared first on Dezeen .','2026-12-19T06:00:00+00:00','Dezeen','https://www.dezeen.com/feed/','2026-12-19T11:30:15+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2096,'https://www.designboom.com/architecture/can-london-terraced-home-brazilian-modernism-industrial-metalwork-house-tropicalia','CAN reimagines london terraced home through brazilian modernism and industrial metalwork','pairing raw concrete, brick, and microcement with saturated kitchen cabinetry and handmade glazed tiles, house tropicália bridges two levels of a south london house via a rear extension and curved patio. The post CAN reimagines london terraced home through brazilian modernism and industrial metalwork appeared first on designboom .','2026-12-19T08:45:15+00:00','Designboom','https://www.designboom.com/feed/','2026-12-19T11:30:18+00:00','feed',NULL);
 CREATE TABLE failures (
     entry_id   INTEGER NOT NULL REFERENCES entries(id),
     step       TEXT NOT NULL,     -- triage / classify
@@ -2507,6 +2517,18 @@ INSERT INTO "feed_checks" VALUES(57,'2026-12-19T00:05:36+00:00','Designboom Tech
 INSERT INTO "feed_checks" VALUES(58,'2026-12-19T00:05:37+00:00','Designboom Art','ok',NULL,10,0);
 INSERT INTO "feed_checks" VALUES(59,'2026-12-19T00:05:37+00:00','Designboom Design','ok',NULL,10,0);
 INSERT INTO "feed_checks" VALUES(60,'2026-12-19T00:05:38+00:00','Designboom','ok',NULL,10,0);
+INSERT INTO "feed_checks" VALUES(61,'2026-12-19T11:30:10+00:00','Event Marketer','ok',NULL,5,0);
+INSERT INTO "feed_checks" VALUES(62,'2026-12-19T11:30:11+00:00','BizBash','ok',NULL,50,0);
+INSERT INTO "feed_checks" VALUES(63,'2026-12-19T11:30:13+00:00','Retail Design Blog','ok',NULL,10,0);
+INSERT INTO "feed_checks" VALUES(64,'2026-12-19T11:30:13+00:00','VMSD','failed','RuntimeError: HTTP 415 from https://www.vmsd.com/feed',NULL,NULL);
+INSERT INTO "feed_checks" VALUES(65,'2026-12-19T11:30:13+00:00','Hypebeast Art','ok',NULL,16,0);
+INSERT INTO "feed_checks" VALUES(66,'2026-12-19T11:30:13+00:00','Hypebeast Design','ok',NULL,16,1);
+INSERT INTO "feed_checks" VALUES(67,'2026-12-19T11:30:14+00:00','Dezeen Technology','ok',NULL,50,0);
+INSERT INTO "feed_checks" VALUES(68,'2026-12-19T11:30:15+00:00','Dezeen','ok',NULL,50,3);
+INSERT INTO "feed_checks" VALUES(69,'2026-12-19T11:30:16+00:00','Designboom Technology','ok',NULL,10,0);
+INSERT INTO "feed_checks" VALUES(70,'2026-12-19T11:30:17+00:00','Designboom Art','ok',NULL,10,0);
+INSERT INTO "feed_checks" VALUES(71,'2026-12-19T11:30:17+00:00','Designboom Design','ok',NULL,10,0);
+INSERT INTO "feed_checks" VALUES(72,'2026-12-19T11:30:18+00:00','Designboom','ok',NULL,10,1);
 CREATE TABLE projects (
     id              INTEGER PRIMARY KEY,
     entry_id        INTEGER NOT NULL REFERENCES entries(id),
@@ -3221,4 +3243,9 @@ INSERT INTO "triage" VALUES(2088,'no','Brand launch of wood flooring; installati
 INSERT INTO "triage" VALUES(2089,'no','Architecture of a private lake house with no interactive or technological element','claude-haiku-5-5',2,'2026-12-18T22:23:07+00:00','feed_summary');
 INSERT INTO "triage" VALUES(2090,'maybe','Top installations roundup; fog sculpture and broken Eiffel Tower may or may not use technology.','claude-haiku-5-5',2,'2026-12-18T22:23:08+00:00','feed_summary');
 INSERT INTO "triage" VALUES(2091,'no','Product design news about 3D-printed sunglasses; no physical experience or interactive installation described.','claude-haiku-5-5',2,'2026-12-18T22:23:09+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2092,'no','Product launch of a jeweled highlighter with no physical experience or interactive technology','claude-haiku-5-5',2,'2026-12-19T11:30:21+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2093,'no','Architecture with no interactive or technological element described','claude-haiku-5-5',2,'2026-12-19T11:30:21+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2094,'no','Residential interiors roundup with no physical experience or technology element','claude-haiku-5-5',2,'2026-12-19T11:30:22+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2095,'no','Editorial announcement about a year-end review; no physical technology-driven experience described','claude-haiku-5-5',2,'2026-12-19T11:30:23+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2096,'no','Residential architecture and interiors with no interactive or technological element','claude-haiku-5-5',2,'2026-12-19T11:30:23+00:00','feed_summary');
 COMMIT;
