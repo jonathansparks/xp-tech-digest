@@ -12,7 +12,7 @@ Status: done / next / later. Update this at the end of every stage. Change the o
 3. Digest: weekly self-contained HTML page. Top projects, worth a look, leads, source health. (done)
 4. Prompt v4: fix the known issues logged in CLAUDE.md plus anything found while reading the first digest. One reclassify pass. (done)
 5. Scheduling and hosting: push to GitHub, GitHub Actions runs ingest + triage + classify daily and the digest weekly, API key stored as a GitHub secret, digest published on GitHub Pages. Must solve database persistence between runs, since each Actions run starts on a fresh machine. (done)
-6. Backfill: about two years of history. Sources: site sitemaps (BizBash, Creative Review, The Drum, Designboom), award winner lists (Cannes Lions Brand Experience & Activation, Ex Awards, Clios, D&AD). Estimate cost before running. (next)
+6. Backfill: about two years of history. Sources: site sitemaps (BizBash, Creative Review, The Drum, Designboom), award winner lists (Cannes Lions Brand Experience & Activation, Ex Awards, Clios, D&AD). Estimate cost before running. (BizBash done; Designboom next, after review)
 7. Archive browser: one page of all projects, searchable and filterable by technology tag, experience type, agency, fabricator, year. (later)
 8. Trends: group free-form technology tags into clusters, chart tag frequency over time, flag rising tags in the weekly digest. Needs the backfill first. (later)
 
@@ -419,3 +419,56 @@ Done 2026-12-18. Repo: github.com/jonathansparks/xp-tech-digest (public). Digest
 
 ### First manual run (2026-12-18, run 1)
 Ingest 27 new entries (VMSD ok). Triage 26: 1 yes, 6 maybe, 19 no, under $0.01. Classify 7 entries: $0.10, including the AWS re:Invent roundup (6 projects). Health check: no flags. Digest 2026-W51: 21 top projects (20 cards), 21 worth a look, 2 leads, published to Pages; the page loads with no broken images or horizontal overflow. Run 2, queued behind it: nothing new, $0; VMSD feed returned HTTP 415 (see Known issues).
+
+## Stage 6: backfill
+BizBash done 2026-12-20; Designboom waits for the owner's review of BizBash and a cap.
+`python -m xpdigest.backfill run|collect|status|reset --stage bizbash|designboom`, run by
+`.github/workflows/backfill.yml` (12:00 and 18:00 UTC, plus manual starts).
+
+### Decisions
+- Sources: BizBash and Designboom sitemaps, plus hand-picked pages in `backfill_urls.toml`
+  (the two Grand Ex articles; Event Marketer has no full Ex Awards winners lists). Creative
+  Review, The Drum and the other award sites are not in this stage. Designboom keeps
+  /architecture/ URLs: URL triage filters them.
+- Backfill entries have `entries.origin = 'backfill'`. The daily run, the digest and the
+  health check see only `origin = 'feed'`.
+- Triage from the URL slug alone (Haiku, `TRIAGE_URL_SYSTEM`). Only hand-picked pages skip it.
+  A rule that sent every BizBash industry-news roundup to the full read was dropped on
+  2026-12-21 for any future backfill: 20 of its 384 entries (5%) gave a yes project, against
+  241 of 767 (31%) for URL-triage maybe and 26 of 43 (60%) for URL-triage yes. It cost about
+  $2 of the $9.52.
+- Classify through the Message Batches API (half price, no streaming, no fallbacks), one
+  batch per run, with the same prompt, schema and effort as sync classify. Refused or
+  cut-off answers are retried synchronously (fallbacks on, 16k max_tokens). Batches are
+  deleted on Anthropic's side after collection. A batch our database doesn't know (a crash
+  after sending) is adopted by its `bf-e<entry id>` custom_ids.
+- Article text is held in memory only and never written to a file, the database or a log.
+- No classify when the fetch fails: the entry gets an `articles` row with its fetch_status.
+- Cost guard: spend is in the `backfill` pool, separate from the daily $1. Limits:
+  `XPD_BACKFILL_LIMIT_USD` ($10 a day) and a lifetime cap per stage,
+  `XPD_BACKFILL_CAP_<STAGE>` (BizBash $20; Designboom has no default and can't spend until
+  it is set). Open batch reservations count as spent.
+- The cron runs only when repo variable `XPD_BACKFILL_CRON` is `on`, for the stage in
+  `XPD_BACKFILL_STAGE`. When `status --check-complete` says the stage is done, the workflow
+  disables itself (`gh workflow disable`); GitHub then lists it as "disabled_manually".
+  To start Designboom: set `XPD_BACKFILL_CAP_DESIGNBOOM`, set `XPD_BACKFILL_STAGE=designboom`,
+  then `gh workflow enable backfill.yml`.
+
+### BizBash run (2026-12-18 to 2026-12-20)
+- Tests before the schedule: a 2-item batch (output_config accepted), the 13th Event
+  Experience Awards by batch (17 projects, $0.044 vs $0.087 sync), and 50 entries on Actions.
+- 1,632 entries found (articles dated 18 Dec 2024 to 17 Nov 2026; the BizBash feed entries
+  start on 17 Nov 2026, so there is no gap). 1,194 passed triage (estimate about 1,070) and
+  all were classified: 0 fetch failures, 0 set aside, 2 cut-off answers retried successfully.
+- 4 scheduled runs over 2 days (after 3 manual test runs). GitHub started every scheduled run 4 to 6 hours late; nothing
+  was lost.
+- Cost $9.52 of the $20 cap (estimate about $12): triage $0.14, classify about $0.0076 an entry.
+- Projects: 581 yes, 711 maybe, 645 no. Of the 1,292 yes/maybe, 606 have no agency and 154
+  no year; 40 have years before 2024 (awards and retrospective pieces). The no-agency share is
+  being checked by the owner on a one-off review page (not committed).
+- Feed entries were reclassified on prompt v5 at the same time: $1.49 over 3 manual daily
+  runs, each day within the normal $1 limit. Feed projects: 78 yes, 60 maybe, 41 no.
+
+### Designboom (not started)
+5,488 URLs in the window. Estimate about $11.60 (range $8–15): $0.60 triage plus about
+1,700 entries to classify. The cap is set by the owner after the BizBash review.

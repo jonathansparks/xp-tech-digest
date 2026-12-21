@@ -205,7 +205,7 @@ class FakeTriageClient:
         self.messages = SimpleNamespace(create=lambda **kw: self.calls.append(kw) or response)
 
 
-def test_triage_rules_skip_the_model_and_urls_use_the_url_prompt(conn):
+def test_only_hand_picked_pages_skip_the_model_and_urls_use_the_url_prompt(conn):
     found = [sitemaps.Found("https://www.bizbash.com/industry-buzz/us-event-industry-news-for-august-7-2025",
                             "2025-08-07", "BizBash", "sm"),
              sitemaps.Found("https://www.eventmarketer.com/article/grand-ex-2026-google-cloud/",
@@ -219,15 +219,16 @@ def test_triage_rules_skip_the_model_and_urls_use_the_url_prompt(conn):
     budget = Budget(conn, "backfill-triage", limit=1.0, pool="backfill", stage="bizbash")
     counts = backfill.triage(conn, "bizbash", client, budget)
 
-    assert counts == {"rule": 3, "maybe": 1}
-    assert len(client.calls) == 1 and client.calls[0]["system"] == TRIAGE_URL_SYSTEM
+    # Industry-news roundups go through URL triage like any other URL (rule dropped 2026-12-21).
+    assert counts == {"rule": 1, "maybe": 3}
+    assert len(client.calls) == 3 and all(c["system"] == TRIAGE_URL_SYSTEM for c in client.calls)
     rows = conn.execute("""SELECT e.url, t.basis, t.model FROM triage t
                            JOIN entries e ON e.id = t.entry_id ORDER BY e.id""").fetchall()
     assert [tuple(r) for r in rows] == [
-        (found[0].url, "rule", "rule"), (found[1].url, "rule", "rule"),
-        (found[2].url, "url", "claude-haiku-5-5"), (found[3].url, "rule", "rule")]
+        (found[0].url, "url", "claude-haiku-5-5"), (found[1].url, "rule", "rule"),
+        (found[2].url, "url", "claude-haiku-5-5"), (found[3].url, "url", "claude-haiku-5-5")]
     assert [tuple(r) for r in conn.execute("SELECT pool, stage FROM api_spend")] == [
-        ("backfill", "bizbash")]
+        ("backfill", "bizbash")] * 3
     assert db.entries_needing_triage(conn)[0]["url"] == "https://feed/untriaged"
 
 

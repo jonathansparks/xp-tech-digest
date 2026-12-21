@@ -25,7 +25,6 @@ Classification uses the Message Batches API (half price, results within 24 hours
 import argparse
 import json
 import os
-import re
 import sqlite3
 import sys
 import time
@@ -56,14 +55,9 @@ NOT_OURS = "(not ours)"    # stage recorded for batches in the workspace that ar
 # reservation small. An answer cut off at its limit is retried synchronously at 16k.
 BATCH_MIN_TOKENS, BATCH_MAX_TOKENS = classify.MIN_TOKENS, classify.MAX_TOKENS
 
-# BizBash's US and Canada industry-news roundups always go on to the full read: 5 of the
-# 18 stored before Stage 6 held yes or maybe projects. Since mid-2025 their URLs read
-# "industry-buzz/us-event-industry-news-for-<date>"; before that "us-<three headlines>-and-more",
-# filed under industry-buzz or event-production-planning. This matches both (382 URLs, 2026-12-18).
-ALWAYS_READ = [
-    (re.compile(r"bizbash\.com/(industry-buzz|event-production-planning)/(us|canada)-"),
-     "BizBash industry-news roundup: always read in full"),
-]
+# Only hand-picked pages skip URL triage. A rule that sent every BizBash industry-news
+# roundup to the full read was dropped on 2026-12-21: in the BizBash backfill 20 of its 384
+# entries (5%) gave a yes project, against 31% of URL-triage maybe entries (see CLAUDE.md).
 
 
 def _now() -> str:
@@ -115,9 +109,6 @@ def rule_for(entry) -> str | None:
     """Reason text if the entry skips the model and is always read, else None."""
     if entry["feed_url"] == sitemaps.HAND_PICKED:
         return "hand-picked in backfill_urls.toml"
-    for pattern, reason in ALWAYS_READ:
-        if pattern.search(entry["url"]):
-            return reason
     return None
 
 
