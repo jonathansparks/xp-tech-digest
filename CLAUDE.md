@@ -13,8 +13,8 @@ Status: done / next / later. Update this at the end of every stage. Change the o
 4. Prompt v4: fix the known issues logged in CLAUDE.md plus anything found while reading the first digest. One reclassify pass. (done)
 5. Scheduling and hosting: push to GitHub, GitHub Actions runs ingest + triage + classify daily and the digest weekly, API key stored as a GitHub secret, digest published on GitHub Pages. Must solve database persistence between runs, since each Actions run starts on a fresh machine. (done)
 6. Backfill: about two years of history. Sources: site sitemaps (BizBash, Creative Review, The Drum, Designboom), award winner lists (Cannes Lions Brand Experience & Activation, Ex Awards, Clios, D&AD). Estimate cost before running. (BizBash done 2026-12-20, rescored on prompt v6 2026-12-21; Designboom deferred to January 2027, runs on full prompt v6, cap set by the owner then)
-7. Archive browser: one page of all projects, searchable and filterable by technology tag, experience type, agency, fabricator, year. (next)
-8. Trends: group free-form technology tags into clusters, chart tag frequency over time, flag rising tags in the weekly digest. Needs the backfill first. (later)
+7. Archive browser: one page of all projects, searchable and filterable by technology tag, experience type, agency, fabricator, year. (done 2026-12-21: https://jonathansparks.github.io/xp-tech-digest/archive.html)
+8. Trends: group free-form technology tags into clusters, chart tag frequency over time, flag rising tags in the weekly digest. Needs the backfill first. (next)
 
 Ideas not yet scheduled:
 - Per-project images for roundups (inline images instead of one og:image per article)
@@ -776,3 +776,38 @@ projects. Rescore $0.17; full text $0.96 (58 by batch, 2 cut off and retried syn
   measures the article; BizBash write-ups rarely say how things work.
 - v6 answers are longer: 4 of 87 full-text batch answers were cut off at max_tokens (chars
   ÷ 6), against 2 of 980 on v5. All succeeded on the 16k sync retry, at full price. The top-up pass: 2 of 22.
+
+## Stage 7: archive browser
+Done 2026-12-21. `python -m xpdigest.archive [--out PATH] [--db PATH]` writes `digests/archive.html`
+(in Actions: `datastore/digests/archive.html`, step "Write archive" in `daily.yml`, on digest
+runs only, so weekly). Reads the database only: no API calls, no prompt or scoring changes.
+Live: https://jonathansparks.github.io/xp-tech-digest/archive.html, linked from the index.
+
+### Decisions
+- Contents: every yes/maybe project whose article was read in full, feed and backfill.
+  Summary-only projects (11 on 2026-12-21) are left out: leads are never ranked alongside
+  projects read in full. No per-article cap and no dedupe (Teremana appears twice, linked as related).
+- Ranking is computed in Python with `rank.rank_key`; the page only sorts by that position
+  (or by article date, newest first). The rank score is shown on each card.
+- Year = project_year, else the article's year shown with * (Stage 4 decision).
+- One self-contained file: inline CSS and plain JavaScript (the weekly digest has none), the
+  projects embedded as JSON with <, >, & escaped so stored text can't end the script element.
+  Cards are built with textContent; links and images only for http(s) URLs.
+- Search (all words must appear) over title, summary, technologies, brand, agency, build notes.
+  Filters: verdict, modality, entity type, experience type, year, hide off-the-shelf.
+  60 cards at a time with "Show more". The frequency panel (top 30 technologies, all modalities)
+  counts the current results; clicking a technology searches for it, a modality filters by it.
+- The filter bar is sticky on wide screens and scrolls normally under 40rem (it took 447 of
+  800 px at 375 px width).
+
+### First run (2026-12-21, Actions run 50889375941)
+1,380 projects (649 yes, 731 maybe) = the SQL count; top 5 = rank.py's top 5. Page 1.6 MB.
+Checked in Chrome: every filter, search, sort, Show more, tag clicks, no console errors, no
+horizontal overflow at 375 px. The manual run also wrote 2026-W52.html early (14-21 Dec);
+Sunday's run overwrites it.
+
+## Known issues (Stage 7)
+- 26 maybe projects have no scores at all and sit at the bottom of the rank sort.
+- Free-form technology tags are fragmented: the most common, "interactive games", is on only
+  20 of 1,380 projects. Stage 8's clustering is what fixes this.
+- Modality "other" is on 444 of 1,380 projects, the second most common after AV (499).
