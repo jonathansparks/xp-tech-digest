@@ -12,7 +12,7 @@ Status: done / next / later. Update this at the end of every stage. Change the o
 3. Digest: weekly self-contained HTML page. Top projects, worth a look, leads, source health. (done)
 4. Prompt v4: fix the known issues logged in CLAUDE.md plus anything found while reading the first digest. One reclassify pass. (done)
 5. Scheduling and hosting: push to GitHub, GitHub Actions runs ingest + triage + classify daily and the digest weekly, API key stored as a GitHub secret, digest published on GitHub Pages. Must solve database persistence between runs, since each Actions run starts on a fresh machine. (done)
-6. Backfill: about two years of history. Sources: site sitemaps (BizBash, Creative Review, The Drum, Designboom), award winner lists (Cannes Lions Brand Experience & Activation, Ex Awards, Clios, D&AD). Estimate cost before running. (BizBash done 2026-12-20, rescored on prompt v6 2026-12-21; Designboom deferred to January 2027, runs on full prompt v6, cap set by the owner then)
+6. Backfill: about two years of history. Sources: site sitemaps (BizBash, Creative Review, The Drum, Designboom), award winner lists (Cannes Lions Brand Experience & Activation, Ex Awards, Clios, D&AD). Estimate cost before running. (BizBash done 2026-12-20, rescored on prompt v6 2026-12-21; Designboom and Event Marketer planned for January 2027, on full prompt v6, caps set by the owner then)
 7. Archive browser: one page of all projects, searchable and filterable by technology tag, experience type, agency, fabricator, year. (done 2026-12-21: https://jonathansparks.github.io/xp-tech-digest/archive.html)
 8. Trends: group free-form technology tags into clusters, chart tag frequency over time, flag rising tags in the weekly digest. Needs the backfill first. (next)
 
@@ -95,7 +95,8 @@ Python, SQLite, Claude API for classification. Scheduled runs on GitHub Actions 
 
 ## Sources
 Details and dated checks are in the comments in `feeds.toml`. Disabling a feed stops ingest only; entries already stored are kept. Numbers below are from prompt v3, 2026-12-17.
-- **Read in full:** BizBash (the strongest source: 12 of 24 triaged entries confirmed yes, 74 projects), Designboom (main, Art, Design, Technology), Hypebeast Art and Design, Retail Design Blog, Event Marketer has 6 entries and none has passed triage yet; too early to judge.
+- **Read in full:** BizBash (the strongest source: 12 of 24 triaged entries confirmed yes, 74 projects), Designboom (main, Art, Design, Technology), Hypebeast Art and Design, Retail Design Blog.
+- **Event Marketer (read in full, a strong source):** as of 2026-12-21, 21 yes projects from 6 of 15 articles. 18 of them come from 4 of the 13 feed entries ("9 Ways Brands Used AI" 8, the AWS re:Invent field report 4, "20 Merry and Bright Holiday Activations" 4, Disney's Avengers 2); the other 3 come from the 2 hand-picked Grand Ex articles. Backfill planned for January 2027 (see Stage 6).
 - **VMSD:** its robots.txt returned a Cloudflare challenge page on 2026-12-17, so 4 entries are stored as summary-only leads. On 2026-12-18 robots.txt and article fetches worked again from both the home connection and GitHub Actions. Those 4 entries were not reclassified. Don't try to get past any block.
 - **Summary only:** Dezeen and Dezeen Technology. Cloudflare blocks article fetches (403). Kept on because they still give leads (Dezeen Technology: 2 confirmed yes from summaries alone) and the main Dezeen feed covers architecture, where pavilions and installations are filed. Don't try to get past the block.
 - **Disabled, low yield:** Muse by Clio (100 entries, 13 passed triage, all read in full, 0 confirmed yes); Dezeen Lighting (50 entries, 13 passed triage, 0 confirmed yes, all summary-only).
@@ -651,7 +652,7 @@ Done 2026-12-18. Repo: github.com/jonathansparks/xp-tech-digest (public). Digest
 Ingest 27 new entries (VMSD ok). Triage 26: 1 yes, 6 maybe, 19 no, under $0.01. Classify 7 entries: $0.10, including the AWS re:Invent roundup (6 projects). Health check: no flags. Digest 2026-W51: 21 top projects (20 cards), 21 worth a look, 2 leads, published to Pages; the page loads with no broken images or horizontal overflow. Run 2, queued behind it: nothing new, $0; VMSD feed returned HTTP 415 (see Known issues).
 
 ## Stage 6: backfill
-BizBash done 2026-12-20 (owner's review done; rescored on prompt v6 2026-12-21). Designboom deferred to January 2027, on full prompt v6, once the owner sets its cap.
+BizBash done 2026-12-20 (owner's review done; rescored on prompt v6 2026-12-21). Designboom and Event Marketer planned for January 2027, on full prompt v6, once the owner sets each cap.
 `python -m xpdigest.backfill run|collect|status|reset --stage bizbash|designboom`, run by
 `.github/workflows/backfill.yml` (12:00 and 18:00 UTC, plus manual starts).
 
@@ -703,6 +704,21 @@ BizBash done 2026-12-20 (owner's review done; rescored on prompt v6 2026-12-21).
 Runs on full prompt v6 (no rescore step needed). The cap is set by the owner in January.
 5,488 URLs in the window. Estimate about $11.60 (range $8–15): $0.60 triage plus about
 1,700 entries to classify, at v5 prices. The v6 prompt and answers are longer, so re-estimate on v6 before setting the cap.
+
+### Event Marketer (planned for January 2027, alongside Designboom)
+Runs on full prompt v6. The cap is set by the owner in January; the stage can't spend until then.
+- Source: the articles sitemap, about 821 URLs since December 2024. Skip the case-studies
+  sitemap: nothing recent in it.
+- Dates: use the image upload month from the sitemap, not lastmod. It gives a month, not a day;
+  the page's own date replaces it when the article is fetched.
+- Crawl-delay is 10 s: at most about 480 pages in a run's 80 minutes, so 2 runs or more.
+- Estimate about $10 (range $6-15): triage about $0.10, plus about 600 entries to classify if
+  73% pass URL triage as on BizBash, at about $0.0175 each (the v6 full-text pass, batch plus
+  retries). That pass covered richer articles than average, so the real cost may be lower.
+  Re-estimate after a small sample, before setting the cap.
+- Still to build: the `eventmarketer` stage in `sitemaps.py` (`parse_sitemap` reads only loc and
+  lastmod today, so it needs the image URLs too), and the stage option and cap variable in
+  `backfill.yml`.
 
 ## Prompt v6 (2026-12-21)
 After the owner's review of the BizBash sample: participation dominated the ranking and
