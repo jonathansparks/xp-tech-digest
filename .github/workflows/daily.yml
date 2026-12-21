@@ -106,6 +106,13 @@ jobs:
         continue-on-error: true
         run: python -m xpdigest.digest --dir datastore/digests --index
 
+      # Stage 7: one searchable page of every yes/maybe project, published next to the digests.
+      - name: Write archive
+        id: archive
+        if: steps.when.outputs.digest == 'true'
+        continue-on-error: true
+        run: python -m xpdigest.archive --out datastore/digests/archive.html
+
       # Saves whatever was done, even if a step above failed. Skipped only if the restore
       # failed, so an empty database can never replace the saved one.
       - name: Save database to data branch
@@ -163,7 +170,8 @@ jobs:
           failed=""
           for s in "ingest:${{ steps.ingest.outcome }}" "triage:${{ steps.triage.outcome }}" \
                    "classify:${{ steps.classify.outcome }}" "health:${{ steps.health.outcome }}" \
-                   "digest:${{ steps.digest.outcome }}" "save:${{ steps.save.outcome }}"; do
+                   "digest:${{ steps.digest.outcome }}" "archive:${{ steps.archive.outcome }}" \
+                   "save:${{ steps.save.outcome }}"; do
             if [ "${s#*:}" = "failure" ]; then failed="$failed ${s%%:*}"; fi
           done
           if [ -n "$failed" ]; then

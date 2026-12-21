@@ -322,6 +322,7 @@ a {{ color: #0b5cad; }}
 <body>
 <h1>XP Tech Digest</h1>
 <p>Weekly digest of technology in physical experiences. Newest first.</p>
+<p><a href="archive.html">Archive of all projects</a>: search and filter every project since December 2024.</p>
 <ul>
 {items}
 </ul>

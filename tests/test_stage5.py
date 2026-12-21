@@ -195,7 +195,7 @@ def test_index_lists_weeks_newest_first(tmp_path):
     for week in ("2026-W50", "2026-W52", "2026-W51"):
         (tmp_path / f"{week}.html").write_text("x", encoding="utf-8")
     page = write_index(tmp_path).read_text(encoding="utf-8")
-    assert re.findall(r'href="([^"]+)"', page) == ["2026-W52.html", "2026-W51.html", "2026-W50.html"]
+    assert re.findall(r'href="([^"]+)"', page) == ["archive.html", "2026-W52.html", "2026-W51.html", "2026-W50.html"]
 
 
 # ---------- secrets ----------
