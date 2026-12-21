@@ -36,7 +36,7 @@ import anthropic
 from xpdigest import classify, db, fetch, sitemaps
 from xpdigest.budget import (Budget, BudgetExceeded, estimate_tokens, stopped_message,
                              worst_case)
-from xpdigest.classify import (MODEL as CLASSIFY_MODEL, ClassifyFailed, CutOff, Refused,
+from xpdigest.classify import (MODEL as CLASSIFY_MODEL, BadText, ClassifyFailed, CutOff, Refused,
                                classify_entry, parse_answer, request_params)
 from xpdigest.fetch import fetch_article
 from xpdigest.prompts import (CLASSIFY_PROMPT_VERSION, CLASSIFY_SYSTEM, TRIAGE_URL_PROMPT_VERSION,
@@ -345,7 +345,8 @@ def collect(conn: sqlite3.Connection, client, budgets: dict[str, Budget]) -> Cou
     counts = Counter()
     adopt_orphans(conn, client)
     for (batch_id, stage) in conn.execute(
-            "SELECT id, stage FROM batches WHERE status = 'open' ORDER BY submitted_at").fetchall():
+            "SELECT id, stage FROM batches WHERE status = 'open' AND stage != 'v6' "
+            "ORDER BY submitted_at").fetchall():  # v6 batches are collected by xpdigest.v6
         b = client.messages.batches.retrieve(batch_id)
         if b.processing_status != "ended":
             counts["still processing"] += 1
@@ -382,9 +383,10 @@ def _store_result(conn: sqlite3.Connection, eid: int, item, result) -> str:
         message = result.message
         try:
             projects = parse_answer(message)
-        except (Refused, CutOff) as exc:
+        except (Refused, CutOff, BadText) as exc:
+            # retried once, synchronously (a JSON fragment in a text field counts too)
             _set_item(conn, eid, "retry_sync")
-            return "refused" if isinstance(exc, Refused) else "cut off"
+            return {Refused: "refused", CutOff: "cut off"}.get(type(exc), "json in text")
         except ClassifyFailed as exc:
             return f"bad answer, {_fail(conn, eid, str(exc))}"
         db.insert_classification(conn, eid, basis="full_text", fetch_status="ok",
@@ -424,7 +426,8 @@ def retry_sync(conn: sqlite3.Connection, stage: str, client, budget: Budget,
             continue
         try:
             projects, model, _ = classify_entry(client, e, fetched.text, budget=budget,
-                                                max_tokens=classify.RETRY_MAX_TOKENS)
+                                                max_tokens=classify.RETRY_MAX_TOKENS,
+                                                retry_bad_text=False)
         except BudgetExceeded as exc:
             print(stopped_message("backfill retry", exc))
             break

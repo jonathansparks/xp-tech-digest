@@ -70,6 +70,17 @@ CREATE TABLE IF NOT EXISTS projects (
     participation   INTEGER CHECK (participation BETWEEN 1 AND 5),
     build_notes     TEXT,
     summary         TEXT NOT NULL,
+    -- Prompt v6 fields. modality: JSON list from a fixed set, a filter facet only.
+    modality        TEXT,
+    entity_type     TEXT,
+    off_the_shelf   INTEGER,          -- 1 / 0; null for verdict no or not yet scored on v6
+    source_detail   TEXT,             -- full / partial / thin
+    venue           TEXT,
+    -- How the current scores were made: full_text (classified from the article) or
+    -- stored_fields (rescored from this row's stored fields, no fetch); score_version is
+    -- the prompt version. Null for rows scored before v6.
+    score_basis     TEXT,
+    score_version   INTEGER,
     UNIQUE (entry_id, position)
 );
 
@@ -162,7 +173,15 @@ def _migrate(conn: sqlite3.Connection) -> None:
             ("entries", "backfill_stage", "TEXT"),
             ("triage", "basis", "TEXT NOT NULL DEFAULT 'feed_summary'"),
             ("api_spend", "pool", "TEXT NOT NULL DEFAULT 'daily'"),
-            ("api_spend", "stage", "TEXT")):
+            ("api_spend", "stage", "TEXT"),
+            # prompt v6
+            ("projects", "modality", "TEXT"),
+            ("projects", "entity_type", "TEXT"),
+            ("projects", "off_the_shelf", "INTEGER"),
+            ("projects", "source_detail", "TEXT"),
+            ("projects", "venue", "TEXT"),
+            ("projects", "score_basis", "TEXT"),
+            ("projects", "score_version", "INTEGER")):
         if column not in {r["name"] for r in conn.execute(f"PRAGMA table_info({table})")}:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
             conn.commit()
@@ -253,6 +272,14 @@ def insert_triage(conn: sqlite3.Connection, entry_id: int, result: dict,
 PROJECT_FIELDS = ("title", "verdict", "experience_type", "technologies", "brand", "agency", "fabricator",
                   "location", "project_year", "novelty", "integration", "craft", "participation",
                   "build_notes", "summary")
+V6_FIELDS = ("modality", "entity_type", "off_the_shelf", "source_detail", "venue")
+
+
+def v6_values(p: dict) -> list:
+    """The v6 fields of a validated project, as stored: modality as JSON, off_the_shelf as 1/0."""
+    ots = p.get("off_the_shelf")
+    return [json.dumps(p.get("modality") or []), p.get("entity_type"),
+            None if ots is None else int(ots), p.get("source_detail"), p.get("venue")]
 
 
 def entries_needing_classification(conn: sqlite3.Connection, limit: int | None = None,
@@ -306,11 +333,15 @@ def insert_classification(conn: sqlite3.Connection, entry_id: int, *, basis: str
             (entry_id, basis, fetch_status, image_url, model, prompt_version,
              datetime.now(timezone.utc).isoformat(timespec="seconds")),
         )
+        v6 = prompt_version >= 6
+        fields = PROJECT_FIELDS + (V6_FIELDS + ("score_basis", "score_version") if v6 else ())
         for position, p in enumerate(projects):
             values = [json.dumps(p[f]) if f == "technologies" else p[f] for f in PROJECT_FIELDS]
+            if v6:
+                values += v6_values(p) + ["full_text", prompt_version]
             conn.execute(
-                f"""INSERT INTO projects (entry_id, position, {', '.join(PROJECT_FIELDS)})
-                    VALUES (?, ?, {', '.join('?' * len(PROJECT_FIELDS))})""",
+                f"""INSERT INTO projects (entry_id, position, {', '.join(fields)})
+                    VALUES (?, ?, {', '.join('?' * len(fields))})""",
                 (entry_id, position, *values),
             )
     except Exception:

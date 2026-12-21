@@ -14,7 +14,7 @@ import tomllib
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from xpdigest import db
+from xpdigest import db, rank
 
 ROOT = Path(__file__).resolve().parent.parent
 DIGESTS_DIR = ROOT / "digests"
@@ -35,11 +35,22 @@ def entry_date(row) -> datetime:
     return parse_ts(row["published_at"] or row["first_seen_at"])
 
 
-def rank_key(p: dict) -> tuple:
-    """Sort key, best first: novelty + integration + participation, then craft (missing
-    craft ranks below 1), then newest article."""
-    total = sum(p[k] or 0 for k in ("novelty", "integration", "participation"))
-    return (-total, -(p["craft"] or 0), -p["date"].timestamp())
+def project_dict(row, entry) -> dict:
+    """A projects row as the page uses it: JSON lists decoded, entry fields attached."""
+    p = dict(row)
+    p["technologies"] = json.loads(row["technologies"] or "[]")
+    p["modality"] = json.loads(p.get("modality") or "[]")
+    p.update(basis=entry["basis"], image_url=entry["image_url"], url=entry["url"],
+             source=entry["source"], date=entry_date(entry))
+    return p
+
+
+def attach_related(conn: sqlite3.Connection, projects: list[dict]) -> None:
+    """Set p["related"] on each project: same brand and venue in another article within 12
+    months (rank.related), looked up across every entry, feed and backfill."""
+    links = rank.related(rank.all_projects_for_related(conn, entry_date))
+    for p in projects:
+        p["related"] = links.get(p["id"], [])
 
 
 def cap_per_article(ranked: list[dict], cap: int = PER_ARTICLE_CAP) -> list[dict]:
@@ -76,17 +87,15 @@ def load(conn: sqlite3.Connection, since: datetime, until: datetime) -> dict:
             f"SELECT * FROM projects WHERE entry_id IN ({','.join('?' * len(by_id))})",
             list(by_id)).fetchall()
         for r in rows:
-            e = by_id[r["entry_id"]]
-            p = dict(r)
-            p["technologies"] = json.loads(r["technologies"] or "[]")
-            p.update(basis=e["basis"], image_url=e["image_url"], url=e["url"],
-                     source=e["source"], date=entry_date(e))
-            projects.append(p)
+            projects.append(project_dict(r, by_id[r["entry_id"]]))
+        attach_related(conn, projects)
 
+    median = rank.median_craft(conn)
+    key = lambda p: rank.rank_key(p, median)  # noqa: E731
     top = cap_per_article(sorted(
-        (p for p in projects if p["verdict"] == "yes" and p["basis"] == "full_text"), key=rank_key))
+        (p for p in projects if p["verdict"] == "yes" and p["basis"] == "full_text"), key=key))
     worth = cap_per_article(sorted(
-        (p for p in projects if p["verdict"] == "maybe" and p["basis"] == "full_text"), key=rank_key))
+        (p for p in projects if p["verdict"] == "maybe" and p["basis"] == "full_text"), key=key))
 
     lead_ids = {p["entry_id"] for p in projects
                 if p["basis"] == "feed_summary" and p["verdict"] in ("yes", "maybe")}
@@ -175,6 +184,14 @@ def render_card(p: dict) -> str:
     if p["technologies"]:
         parts.append('<ul class="chips">' + "".join(
             f"<li>{esc(t)}</li>" for t in p["technologies"]) + "</ul>")
+    tags = [("Modality", ", ".join(p.get("modality") or [])), ("Entity", p.get("entity_type")),
+            ("Detail", p.get("source_detail"))]
+    tags = [(label, v) for label, v in tags if v]
+    if p.get("off_the_shelf"):
+        tags.append(("Off the shelf", "yes"))
+    if tags:
+        parts.append('<p class="credits">' + " · ".join(
+            f"{label}: <b>{esc(v)}</b>" for label, v in tags) + "</p>")
 
     scores = [(label, p[key]) for label, key in (
         ("Novelty", "novelty"), ("Integration", "integration"),
@@ -192,6 +209,14 @@ def render_card(p: dict) -> str:
     if more:
         parts.append(f'<p class="more">+{len(more)} more from this article: '
                      + "; ".join(esc(m["title"] or "Untitled project") for m in more) + "</p>")
+    related = p.get("related") or []
+    if related:
+        items = []
+        for q in related[:3]:
+            qlink = safe_url(q["url"])
+            label = f'{esc(q["title"] or "Untitled project")} ({esc(q["source"])}, {q["date"]:%b %Y})'
+            items.append(f'<a href="{qlink}">{label}</a>' if qlink else label)
+        parts.append('<p class="more">Related (same brand and venue): ' + "; ".join(items) + "</p>")
     source = esc(p["source"])
     parts.append(f'<p class="meta">{p["date"]:%d %b %Y} · '
                  + (f'<a href="{link}">{source}</a>' if link else source) + "</p>")

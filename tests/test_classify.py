@@ -101,9 +101,9 @@ def test_insert_classification_stores_one_row_per_project(tmp_path):
 
 def test_prompt_in_code_matches_claude_md():
     from pathlib import Path
-    from xpdigest.prompts import CLASSIFY_SYSTEM, TRIAGE_SYSTEM
+    from xpdigest.prompts import CLASSIFY_SYSTEM, RESCORE_SYSTEM, TRIAGE_SYSTEM
     md = (Path(__file__).resolve().parent.parent / "CLAUDE.md").read_text(encoding="utf-8")
-    assert CLASSIFY_SYSTEM in md and TRIAGE_SYSTEM in md
+    assert CLASSIFY_SYSTEM in md and TRIAGE_SYSTEM in md and RESCORE_SYSTEM in md
 
 
 def _seed_classified(tmp_path, prompt_version, n_projects=2):
@@ -265,3 +265,80 @@ def test_publication_date_sent_falls_back_to_first_seen():
     seen = classify_user_message({**ENTRY, "published_at": None,
                                   "first_seen_at": "2026-12-05T00:00:00+00:00"}, None)
     assert "<published>2026-12-05</published>" in seen
+
+
+# ---------- prompt v6 ----------
+
+V6 = {"modality": ["Kinetic", "sensing/CV", "kinetic"], "entity_type": "Art", "off_the_shelf": False,
+      "source_detail": "full", "venue": " Domino Park "}
+
+
+def test_v6_fields_validated_and_stored(tmp_path):
+    p = validate_project({**YES, **V6})
+    assert p["modality"] == ["kinetic", "sensing/CV"] and p["entity_type"] == "art"
+    assert p["venue"] == "Domino Park" and p["off_the_shelf"] is False
+    conn = db.connect(tmp_path / "t.db")
+    db.insert_entry(conn, {"url": "https://e/1", "title": "T", "summary": "S", "published_at": None,
+                           "source": "Test", "feed_url": "f"})
+    db.insert_classification(conn, 1, basis="full_text", fetch_status="ok", image_url=None,
+                             model="m", prompt_version=6, projects=[p])
+    row = conn.execute("SELECT modality, entity_type, off_the_shelf, source_detail, venue, "
+                       "score_basis, score_version FROM projects").fetchone()
+    assert tuple(row) == ('["kinetic", "sensing/CV"]', "art", 0, "full", "Domino Park",
+                          "full_text", 6)
+
+
+@pytest.mark.parametrize("bad", [{"modality": ["laser"]}, {"entity_type": "museum"},
+                                 {"off_the_shelf": "yes"}, {"source_detail": "rich"},
+                                 {"modality": "kinetic"}])
+def test_bad_v6_values_are_rejected(bad):
+    with pytest.raises(ClassifyFailed):
+        validate_project({**YES, **V6, **bad})
+
+
+def test_no_verdict_clears_v6_tags_but_keeps_venue():
+    p = validate_project({**YES, **V6, "verdict": "no"})
+    assert p["modality"] == [] and p["entity_type"] is None and p["off_the_shelf"] is None
+    assert p["source_detail"] is None and p["venue"] == "Domino Park"
+
+
+@pytest.mark.parametrize("field,value", [("summary", 'Nice. {"title": "x"}'),
+                                         ("build_notes", 'servos; "verdict": "yes"'),
+                                         ("technologies", ['{"verdict"'])])
+def test_json_fragment_in_a_text_field_is_rejected(field, value):
+    from xpdigest.classify import BadText
+    with pytest.raises(BadText):
+        validate_project({**YES, **V6, field: value})
+
+
+class SequenceClient:
+    """Answers each streamed call with the next text in turn."""
+    def __init__(self, texts):
+        self.texts, self.calls = list(texts), 0
+        outer = self
+
+        @contextmanager
+        def stream(**kwargs):
+            text = outer.texts[outer.calls]
+            outer.calls += 1
+            msg = SimpleNamespace(stop_reason="end_turn", model="claude-sonnet-5-5", usage=None,
+                                  content=[SimpleNamespace(type="text", text=text)], stop_details=None)
+            yield SimpleNamespace(get_final_message=lambda: msg)
+        self.beta = SimpleNamespace(messages=SimpleNamespace(stream=stream))
+
+
+def test_json_fragment_is_retried_once_then_fails():
+    from xpdigest.classify import BadText
+    bad = json.dumps({"projects": [{**YES, **V6, "summary": 'One. {"verdict": "yes"'}]})
+    good = json.dumps({"projects": [{**YES, **V6}]})
+    client = SequenceClient([bad, good])
+    projects, _, _ = classify_entry(client, ENTRY, "text")
+    assert client.calls == 2 and projects[0]["summary"] == "One. Two."
+    client = SequenceClient([bad, bad])
+    with pytest.raises(BadText):
+        classify_entry(client, ENTRY, "text")
+    assert client.calls == 2
+    client = SequenceClient([bad, good])
+    with pytest.raises(BadText):
+        classify_entry(client, ENTRY, "text", retry_bad_text=False)
+    assert client.calls == 1

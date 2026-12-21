@@ -22,7 +22,8 @@ BACKFILL_DEFAULT_LIMIT = 10.00
 # Stage 6: lifetime cap per backfill stage, across all runs: XPD_BACKFILL_CAP_<STAGE>.
 # A stage with no default must have its cap set before it can spend anything.
 STAGE_CAP_ENV = "XPD_BACKFILL_CAP_{}"
-STAGE_CAP_DEFAULTS = {"bizbash": 20.00}
+# v6 (2026-12-21): the owner's $5 for all of prompt v6, less $1.13 spent on the local test.
+STAGE_CAP_DEFAULTS = {"bizbash": 20.00, "v6": 3.87}
 # Message Batches are billed at half the normal price (platform.claude.com, 2026-12-18).
 BATCH_DISCOUNT = 0.5
 

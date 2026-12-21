@@ -21,7 +21,10 @@ from xpdigest.prompts import (
     CLASSIFY_PROMPT_VERSION,
     CLASSIFY_SCHEMA,
     CLASSIFY_SYSTEM,
+    ENTITY_TYPES,
     EXPERIENCE_TYPES,
+    MODALITIES,
+    SOURCE_DETAILS,
     classify_user_message,
 )
 from xpdigest.triage import make_client
@@ -61,6 +64,65 @@ class CutOff(ClassifyFailed):
     """The answer hit max_tokens before it was complete."""
 
 
+class BadText(ClassifyFailed):
+    """A text field holds a JSON fragment: the model wrote part of its answer's structure
+    into a field. The item is retried once."""
+
+
+# A text field containing either of these holds a piece of the answer's JSON, not prose.
+JSON_FRAGMENTS = ('{"', '"verdict":')
+TEXT_FIELDS = ("title", "brand", "agency", "fabricator", "location", "summary", "build_notes",
+               "venue")
+
+
+def check_text(p: dict) -> None:
+    """BadText if any text field or technology tag of a validated project holds JSON."""
+    values = [p.get(f) for f in TEXT_FIELDS] + list(p.get("technologies") or [])
+    for v in values:
+        if v and any(frag in v for frag in JSON_FRAGMENTS):
+            raise BadText(f"JSON fragment in a text field: {v[:60]!r}")
+
+
+def validate_v6(raw: dict) -> dict:
+    """The prompt v6 fields (classify and rescore answers). Missing keys (older answers)
+    give None and an empty modality list."""
+    mods = raw.get("modality") or []
+    if not isinstance(mods, list):
+        raise ClassifyFailed("modality is not a list")
+    lookup = {m.lower(): m for m in MODALITIES}
+    clean = []
+    for m in mods:
+        m2 = lookup.get(str(m).strip().lower())
+        if m2 is None:
+            raise ClassifyFailed(f"unexpected modality {m!r}")
+        if m2 not in clean:
+            clean.append(m2)
+    out = {"modality": clean}
+    for key, allowed in (("entity_type", ENTITY_TYPES), ("source_detail", SOURCE_DETAILS)):
+        v = raw.get(key)
+        if v is not None:
+            v = {a.lower(): a for a in allowed}.get(str(v).strip().lower())
+            if v is None:
+                raise ClassifyFailed(f"unexpected {key} {raw.get(key)!r}")
+        out[key] = v
+    ots = raw.get("off_the_shelf")
+    if ots is not None and not isinstance(ots, bool):
+        raise ClassifyFailed(f"off_the_shelf is not true/false: {ots!r}")
+    out["off_the_shelf"] = ots
+    out["venue"] = _clean_str(raw.get("venue"))
+    return out
+
+
+def validate_scores(raw: dict) -> dict:
+    out = {}
+    for s in SCORES:
+        v = raw.get(s)
+        if v is not None and (isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= 5):
+            raise ClassifyFailed(f"{s} score out of range: {v!r}")
+        out[s] = v
+    return out
+
+
 def _clean_str(value):
     if value is None:
         return None
@@ -93,11 +155,14 @@ def validate_project(raw: dict) -> dict:
         raise ClassifyFailed("project has no summary")
     if not p["title"]:
         raise ClassifyFailed("project has no title")
+    p.update(validate_v6(raw))
 
     if verdict == "no":
         # The prompt asks for these to be empty on a no; enforce it rather than trust it.
-        p.update(experience_type=None, technologies=[], build_notes=None,
+        p.update(experience_type=None, technologies=[], build_notes=None, modality=[],
+                 entity_type=None, off_the_shelf=None, source_detail=None,
                  **{s: None for s in SCORES})
+        check_text(p)
         return p
 
     exp = raw.get("experience_type")
@@ -118,12 +183,9 @@ def validate_project(raw: dict) -> dict:
             seen.append(t)
     p["technologies"] = seen
 
-    for s in SCORES:
-        v = raw.get(s)
-        if v is not None and (isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= 5):
-            raise ClassifyFailed(f"{s} score out of range: {v!r}")
-        p[s] = v
+    p.update(validate_scores(raw))
     p["build_notes"] = _clean_str(raw.get("build_notes"))
+    check_text(p)
     return p
 
 
@@ -189,10 +251,12 @@ def _call(client, entry, user_message: str, max_tokens: int, effort: str,
 
 def classify_entry(client, entry, article_text: str | None, effort: str = "low",
                    budget: Budget | None = None,
-                   max_tokens: int | None = None) -> tuple[list[dict], str, object]:
+                   max_tokens: int | None = None,
+                   retry_bad_text: bool = True) -> tuple[list[dict], str, object]:
     """Send one item to Sonnet. Returns (validated projects, model that answered, usage).
     max_tokens defaults to answer_max_tokens(article_text); an answer cut off at that limit
-    is retried once at RETRY_MAX_TOKENS. budget, if given, is checked before each call
+    is retried once at RETRY_MAX_TOKENS, and one with a JSON fragment in a text field is
+    retried once at the same limit (unless retry_bad_text is False). budget, if given, is checked before each call
     against that call's worst case (BudgetExceeded stops it) and records the cost even when
     the answer is then rejected."""
     user_message = classify_user_message(entry, article_text)
@@ -203,6 +267,10 @@ def classify_entry(client, entry, article_text: str | None, effort: str = "low",
         if limit >= RETRY_MAX_TOKENS:
             raise
         return _call(client, entry, user_message, RETRY_MAX_TOKENS, effort, budget)
+    except BadText:
+        if not retry_bad_text:
+            raise
+        return _call(client, entry, user_message, limit, effort, budget)  # once; a second BadText fails
 
 
 def print_projects(entry, fetched: ArticleFetch, model: str, projects: list[dict]) -> None:

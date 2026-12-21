@@ -1,0 +1,87 @@
+# Prompt v6 passes over the projects already stored (2026-12-21), started by hand only.
+# See xpdigest/v6.py. "all" rescores every yes/maybe project from its stored fields,
+# then reclassifies in full the entries holding the top 100 projects (plus thin ones in
+# the top 200), waiting for each Message Batch and collecting it. Running it again resumes.
+#
+# Spend: backfill pool, stage "v6", lifetime cap XPD_BACKFILL_CAP_V6 (default $3.87 in
+# xpdigest/budget.py). Shares the "pipeline" concurrency group, so it never overlaps the
+# daily or backfill runs.
+
+name: Prompt v6 passes
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "all = everything left; collect = store finished batches; status = report only"
+        type: choice
+        options: [all, collect, status]
+        default: all
+
+concurrency:
+  group: pipeline
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # push the database to the data branch
+
+jobs:
+  v6:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: Check out code (main)
+        uses: actions/checkout@v5
+
+      - name: Check out data branch
+        uses: actions/checkout@v5
+        with:
+          ref: data
+          path: datastore
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore database
+        id: restore
+        run: python -m xpdigest.sync restore datastore/xpdigest.sql
+
+      - name: Prompt v6 passes
+        id: v6
+        continue-on-error: true
+        timeout-minutes: 130
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          XPD_BACKFILL_LIMIT_USD: ${{ vars.XPD_BACKFILL_LIMIT_USD }}
+          XPD_BACKFILL_CAP_V6: ${{ vars.XPD_BACKFILL_CAP_V6 }}
+          COMMAND: ${{ inputs.command }}
+        run: python -m xpdigest.v6 "$COMMAND" --wait 50
+
+      - name: Save database to data branch
+        id: save
+        if: always() && steps.restore.outcome == 'success'
+        run: |
+          python -m xpdigest.sync export datastore/xpdigest.sql
+          cd datastore
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to save."
+          else
+            git commit -q -m "Prompt v6: run ${{ github.run_number }} ($(date -u +%Y-%m-%d))"
+            git push origin HEAD:data
+          fi
+
+      - name: Mark the run failed if a step failed
+        if: always()
+        run: |
+          if [ "${{ steps.v6.outcome }}" = "failure" ] || [ "${{ steps.save.outcome }}" = "failure" ]; then
+            echo "::error::v6: ${{ steps.v6.outcome }}, save: ${{ steps.save.outcome }}"
+            exit 1
+          fi

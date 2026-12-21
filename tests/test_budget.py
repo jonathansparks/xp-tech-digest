@@ -95,18 +95,18 @@ def test_classify_stops_before_going_over_the_limit(tmp_path, monkeypatch, capsy
     monkeypatch.setattr(classify, "fetch_article", lambda url: ArticleFetch("no_text", None, None))
     client = CostlyClient()
     monkeypatch.setattr(classify, "make_client", lambda: client)
-    # Summary only, so each call may write 2,000 tokens: worst case about $0.09 ($0.03 if
-    # Sonnet writes them all, plus $0.06 if a top-rate fallback model does too). Each real
-    # call costs $0.03. With a $0.15 limit three calls fit; the fourth ($0.09 spent + $0.09)
-    # does not.
-    monkeypatch.setenv(budget.LIMIT_ENV, "0.15")
+    # Summary only, so each call may write 2,000 tokens: worst case about $0.10 with the v6
+    # prompt (Sonnet writing them all, plus a top-rate fallback model doing the same). Each
+    # real call costs $0.03. With a $0.17 limit three calls fit ($0.06 spent + $0.10); the
+    # fourth ($0.09 spent + $0.10) does not.
+    monkeypatch.setenv(budget.LIMIT_ENV, "0.17")
     monkeypatch.setattr(sys, "argv", ["classify"])
     classify.main()
     out = capsys.readouterr().out
 
     conn = real_connect(path)
     spent = conn.execute("SELECT SUM(cost) FROM api_spend").fetchone()[0]
-    assert spent <= 0.15
+    assert spent <= 0.17
     assert client.calls == 3
     assert client.calls == conn.execute("SELECT COUNT(*) FROM articles").fetchone()[0]
     assert 0 < client.calls < 5

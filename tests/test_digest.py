@@ -6,7 +6,8 @@ from datetime import datetime, timezone
 import pytest
 
 from xpdigest import db
-from xpdigest.digest import load, rank_key, render
+from xpdigest import rank
+from xpdigest.digest import load, render
 
 SINCE = datetime(2026, 12, 10, tzinfo=timezone.utc)
 UNTIL = datetime(2026, 12, 17, tzinfo=timezone.utc)
@@ -29,7 +30,7 @@ def conn(tmp_path):
 
 
 def add(conn, url, projects, basis="full_text", published=IN_WINDOW, first_seen=IN_WINDOW,
-        triage="yes", source="Src", title=None):
+        triage="yes", source="Src", title=None, prompt_version=3):
     db.insert_entry(conn, {"url": url, "title": title or url, "summary": "s",
                            "published_at": published, "source": source, "feed_url": "f"})
     eid = conn.execute("SELECT id FROM entries WHERE url = ?", (url,)).fetchone()["id"]
@@ -39,7 +40,8 @@ def add(conn, url, projects, basis="full_text", published=IN_WINDOW, first_seen=
     if projects is not None:
         db.insert_classification(conn, eid, basis=basis,
                                  fetch_status="ok" if basis == "full_text" else "http_error",
-                                 image_url=None, model="m", prompt_version=3, projects=projects)
+                                 image_url=None, model="m", prompt_version=prompt_version,
+                                 projects=projects)
     conn.commit()
     return eid
 
@@ -50,19 +52,70 @@ def titles(items):
 
 # ---------- ranking ----------
 
-def test_ranking_sum_first_then_craft_with_missing_craft_lowest(conn):
-    add(conn, "https://a/1", [project("sum15 craft-none", n=5, i=5, p=5, c=None)])
-    add(conn, "https://a/2", [project("sum14 craft5", n=5, i=4, p=5, c=5)])
-    add(conn, "https://a/3", [project("sum14 craft-none", n=5, i=5, p=4, c=None)])
-    add(conn, "https://a/4", [project("sum14 craft1", n=4, i=5, p=5, c=1)])
+def test_v6_formula_doubles_novelty_and_integration(conn):
+    # Old formula (N + I + P): both 11, craft breaks the tie for "balanced".
+    # v6 (2N + 2I + C + P): "inventive" 22, "balanced" 20.
+    add(conn, "https://a/1", [project("balanced", n=3, i=3, c=3, p=5)])
+    add(conn, "https://a/2", [project("inventive", n=5, i=5, c=1, p=1)])
+    assert titles(load(conn, SINCE, UNTIL)["top"]) == ["inventive", "balanced"]
+
+
+def test_off_the_shelf_costs_three_points(conn):
+    v6 = dict(modality=["photo booth"], entity_type="brand activation", source_detail="full",
+              venue=None)
+    add(conn, "https://a/1", [project("stock booth", n=3, i=3, c=3, p=4, off_the_shelf=True, **v6)],
+        prompt_version=6)   # 6+6+3+4-3 = 16
+    add(conn, "https://a/2", [project("bespoke", n=3, i=3, c=2, p=3, off_the_shelf=False, **v6)],
+        prompt_version=6)   # 6+6+2+3 = 17
     top = load(conn, SINCE, UNTIL)["top"]
-    assert titles(top) == ["sum15 craft-none", "sum14 craft5", "sum14 craft1", "sum14 craft-none"]
+    assert titles(top) == ["bespoke", "stock booth"]
+    page = render(load(conn, SINCE, UNTIL), SINCE, UNTIL, "2026-W50")
+    assert "Off the shelf: <b>yes</b>" in page and "Modality: <b>photo booth</b>" in page
+
+
+def test_missing_craft_takes_the_median_and_loses_ties(conn):
+    # Median craft of all scored projects: [2, 4, 4] -> 4. "unknown" scores 6+6+4+3 = 19,
+    # level with "craft4"; the tie goes to the real craft score.
+    add(conn, "https://a/1", [project("craft2", c=2)])
+    add(conn, "https://a/2", [project("craft4", c=4)])
+    add(conn, "https://a/3", [project("unknown", c=None)])
+    add(conn, "https://a/4", [project("other craft4", verdict="maybe", c=4)])
+    assert rank.median_craft(conn) == 4
+    assert titles(load(conn, SINCE, UNTIL)["top"]) == ["craft4", "unknown", "craft2"]
 
 
 def test_full_tie_goes_to_newest_article(conn):
     add(conn, "https://a/old", [project("older")], published="2026-12-11T00:00:00+00:00")
     add(conn, "https://a/new", [project("newer")], published="2026-12-15T00:00:00+00:00")
     assert titles(load(conn, SINCE, UNTIL)["top"]) == ["newer", "older"]
+
+
+def _v6(title, brand, venue, **kw):
+    return project(title, brand=brand, venue=venue, modality=[], entity_type="brand activation",
+                   off_the_shelf=False, source_detail="partial", **kw)
+
+
+def test_related_entries_same_brand_and_venue_within_twelve_months(conn):
+    add(conn, "https://a/now", [_v6("Humidity box", "göt2b (Henkel)", "Domino Park")],
+        prompt_version=6, source="BizBash")
+    # an older backfill entry 5 months earlier: linked, both kept
+    old = add(conn, "https://a/earlier", [_v6("Dispenser", "göt2b", "domino park")],
+              prompt_version=6, published="2026-07-01T00:00:00+00:00", source="Other")
+    conn.execute("UPDATE entries SET origin = 'backfill' WHERE id = ?", (old,))
+    add(conn, "https://a/too-old", [_v6("Old box", "göt2b", "Domino Park")], prompt_version=6,
+        published="2025-06-01T00:00:00+00:00")
+    add(conn, "https://a/elsewhere", [_v6("Other place", "göt2b", "Hudson Yards")],
+        prompt_version=6, published="2026-12-01T00:00:00+00:00")
+    conn.commit()
+    card = load(conn, SINCE, UNTIL)["top"][0]
+    assert [q["title"] for q in card["related"]] == ["Dispenser"]
+    page = render(load(conn, SINCE, UNTIL), SINCE, UNTIL, "2026-W50")
+    assert 'Related (same brand and venue): <a href="https://a/earlier">Dispenser (Other, Jul 2026)</a>' in page
+
+
+def test_brand_matching_ignores_parentheses_and_splits_partners():
+    assert rank._brands("göt2b (Henkel)") == {"göt2b"}
+    assert rank._brands("Cash App; Square") == {"cashapp", "square"}
 
 
 def test_verdicts_go_to_their_own_sections(conn):
@@ -73,11 +126,12 @@ def test_verdicts_go_to_their_own_sections(conn):
     assert data["leads"] == []
 
 
-def test_rank_key_ignores_craft_when_sums_differ():
+def test_rank_key_uses_craft_only_to_break_ties():
     d = datetime(2026, 12, 12, tzinfo=timezone.utc)
     low = {"novelty": 1, "integration": 1, "participation": 1, "craft": 5, "date": d}
-    high = {"novelty": 2, "integration": 1, "participation": 1, "craft": None, "date": d}
-    assert sorted([low, high], key=rank_key) == [high, low]
+    high = {"novelty": 2, "integration": 2, "participation": 1, "craft": None, "date": d}
+    # low: 2+2+5+1 = 10; high: 4+4+3 (median)+1 = 12
+    assert sorted([low, high], key=lambda p: rank.rank_key(p, 3.0)) == [high, low]
 
 
 # ---------- leads rule ----------
