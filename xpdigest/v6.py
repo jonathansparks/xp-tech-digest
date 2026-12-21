@@ -2,6 +2,8 @@
 
     python -m xpdigest.v6 rescore [--entry ID ...]   send a rescore batch (stored fields only)
     python -m xpdigest.v6 select                     plan the full-text pass (top 100 + thin)
+    python -m xpdigest.v6 topup --wait 50            second full-text pass: entries now holding
+                                                     top-100 projects not yet on v6
     python -m xpdigest.v6 full [--entry ID ...]      send the planned (or named) entries in full
     python -m xpdigest.v6 collect                    store every finished v6 batch
     python -m xpdigest.v6 status
@@ -437,7 +439,7 @@ def status(conn: sqlite3.Connection) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Prompt v6 rescore and full-text passes.")
-    parser.add_argument("command", choices=["rescore", "select", "full", "collect", "status", "all"])
+    parser.add_argument("command", choices=["rescore", "select", "full", "collect", "status", "all", "topup"])
     parser.add_argument("--wait", type=float, default=0,
                         help="collect/all: wait up to this many minutes for open batches to end")
     parser.add_argument("--entry", type=int, nargs="+", help="rescore/full: only these entries")
@@ -486,6 +488,19 @@ def main() -> None:
             ids = select_full(conn)
             print(f"full-text pass: {plan_full(conn, ids)} entries planned: {ids}")
         print("full:", dict(submit_full(conn, client, budget_for(conn, "v6-batch"))))
+        if not wait_for_batches(conn, client, wait):
+            return
+        print("collect:", dict(collect(conn, client)))
+        status(conn)
+    elif args.command == "topup":
+        # Second full-text pass (2026-12-21): the first was chosen from the rescore ranking,
+        # and the order changed after it. Takes the entries now holding top-100 projects
+        # that are still scored from stored fields only. Running it again resumes.
+        wait = args.wait or 50
+        print("collect earlier batches:", dict(collect(conn, client)))
+        ids = select_full(conn, TOP_N, TOP_N)
+        print(f"top-up: {plan_full(conn, ids)} entries planned: {ids}")
+        print("full:", dict(submit_full(conn, client, budget)))
         if not wait_for_batches(conn, client, wait):
             return
         print("collect:", dict(collect(conn, client)))

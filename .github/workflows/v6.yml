@@ -13,9 +13,9 @@ on:
   workflow_dispatch:
     inputs:
       command:
-        description: "all = everything left; collect = store finished batches; status = report only"
+        description: "all = everything left; topup = full text for top-100 entries not yet on v6; collect = store finished batches; status = report only"
         type: choice
-        options: [all, collect, status]
+        options: [all, topup, collect, status]
         default: all
 
 concurrency:
