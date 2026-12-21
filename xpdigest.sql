@@ -2852,6 +2852,15 @@ INSERT INTO "api_spend" VALUES(2842,'2026-12-21T19:53:12+00:00','v6-batch',1484,
 INSERT INTO "api_spend" VALUES(2843,'2026-12-21T19:53:12+00:00','v6-batch',1710,'claude-sonnet-5-5',0.010559,'backfill','v6');
 INSERT INTO "api_spend" VALUES(2844,'2026-12-21T19:53:24+00:00','v6-sync',1903,'claude-sonnet-5-5',0.042352,'backfill','v6');
 INSERT INTO "api_spend" VALUES(2845,'2026-12-21T19:53:43+00:00','v6-sync',1099,'claude-sonnet-5-5',0.061718,'backfill','v6');
+INSERT INTO "api_spend" VALUES(2846,'2026-12-21T20:15:42+00:00','triage',2120,'claude-haiku-5-5',1.1530000000000001e-04,'daily',NULL);
+INSERT INTO "api_spend" VALUES(2847,'2026-12-21T20:15:43+00:00','triage',2121,'claude-haiku-5-5',0.0001111,'daily',NULL);
+INSERT INTO "api_spend" VALUES(2848,'2026-12-21T20:15:43+00:00','triage',2122,'claude-haiku-5-5',1.05200000000000009e-04,'daily',NULL);
+INSERT INTO "api_spend" VALUES(2849,'2026-12-21T20:15:44+00:00','triage',2123,'claude-haiku-5-5',1.07100000000000014e-04,'daily',NULL);
+INSERT INTO "api_spend" VALUES(2850,'2026-12-21T20:15:44+00:00','triage',2124,'claude-haiku-5-5',0.0001082,'daily',NULL);
+INSERT INTO "api_spend" VALUES(2851,'2026-12-21T20:15:45+00:00','triage',2125,'claude-haiku-5-5',1.05700000000000007e-04,'daily',NULL);
+INSERT INTO "api_spend" VALUES(2852,'2026-12-21T20:15:45+00:00','triage',2126,'claude-haiku-5-5',1.2030000000000001e-04,'daily',NULL);
+INSERT INTO "api_spend" VALUES(2853,'2026-12-21T20:15:46+00:00','triage',2127,'claude-haiku-5-5',1.11300000000000008e-04,'daily',NULL);
+INSERT INTO "api_spend" VALUES(2854,'2026-12-21T20:15:55+00:00','classify',2124,'claude-sonnet-5-5',0.015166,'daily',NULL);
 CREATE TABLE articles (
     entry_id       INTEGER PRIMARY KEY REFERENCES entries(id),
     basis          TEXT NOT NULL CHECK (basis IN ('full_text', 'feed_summary')),
@@ -4155,6 +4164,7 @@ INSERT INTO "articles" VALUES(2103,'full_text','ok','http://www.eventmarketer.co
 INSERT INTO "articles" VALUES(2104,'full_text','ok','http://www.eventmarketer.com/wp-content/uploads/2026/01/amd-ces-2026-keynote-editorial-space-scene.jpg','claude-sonnet-5-5',6,'2026-12-21T17:47:45+00:00');
 INSERT INTO "articles" VALUES(2109,'full_text','ok','https://image-cdn.hypb.st/https%3A%2F%2Fhypebeast.com%2Fimage%2F2026%2F12%2F20%2Fbianca-censori-10-foot-robotic-self-portrait-exhibition-new-york-tw.jpg?cbr=1&q=90&w=1200&h=630&fit=crop','claude-sonnet-5-5',6,'2026-12-21T17:47:30+00:00');
 INSERT INTO "articles" VALUES(2116,'feed_summary','http_error',NULL,'claude-sonnet-5-5',5,'2026-12-21T14:16:21+00:00');
+INSERT INTO "articles" VALUES(2124,'full_text','ok','https://vmsd.com/wp-content/uploads/2026/12/IMG_3672-1000x600.jpg','claude-sonnet-5-5',6,'2026-12-21T20:15:55+00:00');
 CREATE TABLE batch_items (
     entry_id   INTEGER PRIMARY KEY REFERENCES entries(id),
     batch_id   TEXT NOT NULL REFERENCES batches(id),
@@ -7502,6 +7512,14 @@ INSERT INTO "entries" VALUES(2116,'https://www.dezeen.com/2026/12/21/best-exhibi
 INSERT INTO "entries" VALUES(2117,'https://www.designboom.com/art/marie-chemorin-gelatin-food-rituals-beauty-ephemeral-interview','marie chemorin on gelatin, food rituals and the beauty of the ephemeral','working between paris and normandy, the french artist uses gelatin, flowers, found objects and edible materials to create installations and culinary performances inspired by archaeology, history and the rituals of eating. The post marie chemorin on gelatin, food rituals and the beauty of the ephemeral appeared first on designboom .','2026-12-20T15:15:12+00:00','Designboom Art','https://www.designboom.com/art/feed/','2026-12-21T14:15:14+00:00','feed',NULL);
 INSERT INTO "entries" VALUES(2118,'https://www.designboom.com/design/designboom-readers-mark-2026-design-winners','designboom readers mark 2026: meet the design winners voted by our community','two lamps and a sofa make up this year''s winners, each starting from its material. The post designboom readers mark 2026: meet the design winners voted by our community appeared first on designboom .','2026-12-21T09:20:50+00:00','Designboom Design','https://www.designboom.com/design/feed/','2026-12-21T14:15:14+00:00','feed',NULL);
 INSERT INTO "entries" VALUES(2119,'https://www.designboom.com/architecture/45-degree-glazed-stairwell-two-staggered-volumes-akashi-house-tato-architects','45-degree glazed stairwell hinges two staggered volumes in akashi house by tato architects','tato architects splits the family house into two diagonally offset volumes, making room for gardens and daylight. The post 45-degree glazed stairwell hinges two staggered volumes in akashi house by tato architects appeared first on designboom .','2026-12-21T07:15:06+00:00','Designboom','https://www.designboom.com/feed/','2026-12-21T14:15:15+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2120,'https://www.eventmarketer.com/article/brief-footcars-mascot-beatdowns','The Brief: FootCars and Mascot Beatdowns','This week’s hot takes on hot topics in experiential marketing cover FootCars, jelly suitcases and mascot beatdowns. The post The Brief: FootCars and Mascot Beatdowns appeared first on Event Marketer .','2026-12-21T14:00:18+00:00','Event Marketer','https://www.eventmarketer.com/feed/','2026-12-21T20:15:26+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2121,'https://vmsd.com/your-beer-cave-called-your-cooler-is-letting-gravity-handle-it','Your Beer Cave Called. Your Cooler Is Letting Gravity Handle It.','ImageWorks Display answers both — with Planniq Strong and Planniq Chill, designed for the cold side of the c-store.','2026-12-21T19:35:58+00:00','VMSD','https://www.vmsd.com/feed','2026-12-21T20:15:34+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2122,'https://vmsd.com/another-walmart-veteran-to-join-krogers-c-suite','Another Walmart Veteran to Join Kroger’s C-Suite','Andrea Albright to become grocer’s Chief Merchant Officer.','2026-12-21T18:09:24+00:00','VMSD','https://www.vmsd.com/feed','2026-12-21T20:15:34+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2123,'https://vmsd.com/party-wow-closing-last-three-stores','Party Wow! Closing Last Three Stores','Hilco handling liquidation sales at sites in Alabama and Mississippi.','2026-12-21T17:52:20+00:00','VMSD','https://www.vmsd.com/feed','2026-12-21T20:15:34+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2124,'https://vmsd.com/crafted-with-purpose','Crafted With Purpose','GALLERY: Custom Creations celebrates the concept of giving year round.','2026-12-21T17:50:09+00:00','VMSD','https://www.vmsd.com/feed','2026-12-21T20:15:34+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2125,'https://vmsd.com/on-our-radar-mykita-los-angeles','On Our Radar: MYKITA, Los Angeles','The new store features natural oak, aluminum and pale pink details.','2026-12-21T15:00:11+00:00','VMSD','https://www.vmsd.com/feed','2026-12-21T20:15:34+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2126,'https://www.dezeen.com/2026/12/21/celsius-ovens-asko-products-appliances-lighting-furniture-dezeen-showroom','Celsius Ovens by Asko among 12 new products on Dezeen Showroom','A high-tech, sleek oven designed to bring professional-grade cooking to the home is among the products published on Dezeen Showroom this week. Celsius Ovens by Asko Among Swedish appliance brand Asko''s latest releases are its Celsius Ovens, which aim to give home chefs unparalleled control of temperature, steam and humidity levels. The cooking experience is […] The post Celsius Ovens by Asko among 12 new products on Dezeen Showroom appeared first on Dezeen .','2026-12-21T19:00:00+00:00','Dezeen','https://www.dezeen.com/feed/','2026-12-21T20:15:36+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2127,'https://www.dezeen.com/2026/12/21/new-northwest-architecture-book-lauren-gallow','Ten houses that "harness the potential of nature" in the Pacific Northwest','New Northwest: Residential Architecture in the Evergreen State showcases the lineage of the particular craft-centric modernism of the region. The post Ten houses that "harness the potential of nature" in the Pacific Northwest appeared first on Dezeen .','2026-12-21T18:00:00+00:00','Dezeen','https://www.dezeen.com/feed/','2026-12-21T20:15:36+00:00','feed',NULL);
 CREATE TABLE failures (
     entry_id   INTEGER NOT NULL REFERENCES entries(id),
     step       TEXT NOT NULL,     -- triage / classify
@@ -7615,6 +7633,18 @@ INSERT INTO "feed_checks" VALUES(93,'2026-12-21T14:15:13+00:00','Designboom Tech
 INSERT INTO "feed_checks" VALUES(94,'2026-12-21T14:15:14+00:00','Designboom Art','ok',NULL,10,1);
 INSERT INTO "feed_checks" VALUES(95,'2026-12-21T14:15:14+00:00','Designboom Design','ok',NULL,10,1);
 INSERT INTO "feed_checks" VALUES(96,'2026-12-21T14:15:15+00:00','Designboom','ok',NULL,10,1);
+INSERT INTO "feed_checks" VALUES(97,'2026-12-21T20:15:26+00:00','Event Marketer','ok',NULL,5,1);
+INSERT INTO "feed_checks" VALUES(98,'2026-12-21T20:15:26+00:00','BizBash','ok',NULL,50,0);
+INSERT INTO "feed_checks" VALUES(99,'2026-12-21T20:15:28+00:00','Retail Design Blog','ok',NULL,10,0);
+INSERT INTO "feed_checks" VALUES(100,'2026-12-21T20:15:34+00:00','VMSD','ok',NULL,10,5);
+INSERT INTO "feed_checks" VALUES(101,'2026-12-21T20:15:34+00:00','Hypebeast Art','ok',NULL,17,0);
+INSERT INTO "feed_checks" VALUES(102,'2026-12-21T20:15:34+00:00','Hypebeast Design','ok',NULL,16,0);
+INSERT INTO "feed_checks" VALUES(103,'2026-12-21T20:15:35+00:00','Dezeen Technology','ok',NULL,50,0);
+INSERT INTO "feed_checks" VALUES(104,'2026-12-21T20:15:36+00:00','Dezeen','ok',NULL,50,2);
+INSERT INTO "feed_checks" VALUES(105,'2026-12-21T20:15:37+00:00','Designboom Technology','ok',NULL,10,0);
+INSERT INTO "feed_checks" VALUES(106,'2026-12-21T20:15:37+00:00','Designboom Art','ok',NULL,10,0);
+INSERT INTO "feed_checks" VALUES(107,'2026-12-21T20:15:38+00:00','Designboom Design','ok',NULL,10,0);
+INSERT INTO "feed_checks" VALUES(108,'2026-12-21T20:15:39+00:00','Designboom','ok',NULL,10,0);
 CREATE TABLE projects (
     id              INTEGER PRIMARY KEY,
     entry_id        INTEGER NOT NULL REFERENCES entries(id),
@@ -9712,6 +9742,7 @@ INSERT INTO "projects" VALUES(2943,1099,9,'maybe','pop-up','["immersive games", 
 INSERT INTO "projects" VALUES(2944,1099,10,'yes','pop-up','["interactive quests"]','Disney','15|40',NULL,'San Diego, USA',2,2,3,4,NULL,'15|40 produced Disney''s Percy Jackson activation at Comic-Con. Fans found which god had claimed them, took on interactive quests, and earned drachma to trade for swag.','Percy Jackson Experience',2025,'["other"]','brand activation',0,'partial',NULL,'full_text',6);
 INSERT INTO "projects" VALUES(2945,1099,11,'maybe','pop-up','["themed rooms including star trek holodeck"]','Paramount+','15|40',NULL,'San Diego, USA',2,2,3,2,NULL,'15|40 produced Paramount+''s multi-sensory Lodge in a Gaslamp bar. It featured themed spaces including a Star Trek holodeck, but the text does not describe the technology.','Paramount+ The Lodge',2025,'["other"]','brand activation',NULL,'thin','Happy Does','full_text',6);
 INSERT INTO "projects" VALUES(2946,1099,12,'maybe','pop-up','["listening stations"]','Audible',NULL,NULL,'San Diego, USA',1,2,2,2,NULL,'Audible built The Safe Room in the Gaslamp District for its Dungeon Crawler Carl audiobook series. It offered listening stations, tattoos, and photo ops.','Audible Dungeon Crawler Carl Safe Room',2025,'["AV"]','brand activation',NULL,'thin',NULL,'full_text',6);
+INSERT INTO "projects" VALUES(2947,2124,0,'no',NULL,'[]',NULL,NULL,NULL,'Hays, Kansas, USA',NULL,NULL,NULL,NULL,NULL,'Developmental Services of Northwest Kansas runs Custom Creations, a retail shop in Hays selling furniture and decor refurbished or handmade by people with disabilities. The article describes the store''s mission and merchandising, with no technology involved in the visitor experience.','Custom Creations handmade retail store',NULL,'[]',NULL,NULL,NULL,'Custom Creations','full_text',6);
 CREATE TABLE triage (
     entry_id       INTEGER PRIMARY KEY REFERENCES entries(id),
     verdict        TEXT NOT NULL CHECK (verdict IN ('yes', 'no', 'maybe')),
@@ -11839,6 +11870,14 @@ INSERT INTO "triage" VALUES(2116,'maybe','Exhibitions roundup; mentions playful 
 INSERT INTO "triage" VALUES(2117,'no','Artist profile on materials and rituals; no clear technology driving a physical experience','claude-haiku-5-5',2,'2026-12-21T14:15:31+00:00','feed_summary');
 INSERT INTO "triage" VALUES(2118,'no','Furniture and lamp design awards with no physical experience or technology-driven element','claude-haiku-5-5',2,'2026-12-21T14:15:32+00:00','feed_summary');
 INSERT INTO "triage" VALUES(2119,'no','Residential architecture with daylight and gardens; no physical experience or technology element','claude-haiku-5-5',2,'2026-12-21T14:15:33+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2120,'no','Weekly newsletter roundup of hot takes; no clear tech-driven physical experience described','claude-haiku-5-5',2,'2026-12-21T20:15:42+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2121,'no','Product launch for retail cooler fixtures; no physical experience or interactive technology described.','claude-haiku-5-5',2,'2026-12-21T20:15:43+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2122,'no','People move (executive appointment), not a physical technology-driven experience','claude-haiku-5-5',2,'2026-12-21T20:15:43+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2123,'no','Retail store closures and liquidation sales; no physical technology-driven experience described.','claude-haiku-5-5',2,'2026-12-21T20:15:44+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2124,'maybe','Gallery of custom creations, likely displays; summary doesn''t show technology involvement','claude-haiku-5-5',2,'2026-12-21T20:15:44+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2125,'no','Retail store design with materials focus; no technology or interactive element mentioned.','claude-haiku-5-5',2,'2026-12-21T20:15:45+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2126,'no','Product showroom listing for a home oven; no physical experience or activation.','claude-haiku-5-5',2,'2026-12-21T20:15:45+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2127,'no','Residential architecture book roundup with no physical experience or technology element','claude-haiku-5-5',2,'2026-12-21T20:15:46+00:00','feed_summary');
 CREATE TABLE v6_items (
     id         INTEGER PRIMARY KEY,
     kind       TEXT NOT NULL CHECK (kind IN ('rescore', 'full')),
