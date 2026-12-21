@@ -744,3 +744,24 @@ projects. Rescore $0.17; full text $0.96 (58 by batch, 2 cut off and retried syn
 - source_detail is thin for about half the projects (99 of 200 rescore, 87 full text).
 - 2 of 60 full-text answers were cut off at max_tokens (the v6 answer is longer), against
   2 of 980 on v5.
+
+### Passes on the master copy (GitHub Actions run 50860438969, 2026-12-21)
+- Rescore: 1,441 yes/maybe projects in 78 requests, $1.20. None failed.
+- Full text: 87 entries (top 100 plus thin in the top 200), $1.32 by batch; 4 cut off at
+  max_tokens and retried sync, $0.20. No fetch failures. Articles now 87 on v6, 1,206 on v5.
+- Total for v6: $2.71 on Actions + $1.13 local test = $3.84 of the $5.
+- Result, 647 yes projects: the most common N/I/C/P combination is N2/I3/C3/P3 at 9% (the
+  owner's test passes). Top 40: most common 5 of 40 (12%), 39 of 40 scored from full text.
+  Participation 5: 12 of 647 yes. 165 yes projects off the shelf.
+- 87 projects have a related link (same brand and venue within 12 months).
+
+## Known issues (v6)
+- Below the top 40 the scores still cluster: in the top 100 yes projects N3/I4/C3/P4 covers
+  37. The anchors spread the top and the bottom, less the middle.
+- 22 of the top 100 are still scored from stored fields only: the full-text pass was chosen
+  from the rescore ranking, and the order changed after it. A second small full-text pass
+  would cover them (about $0.30).
+- source_detail is thin for 748 of 1,398 yes/maybe projects, partial 573, full 77. It
+  measures the article; BizBash write-ups rarely say how things work.
+- v6 answers are longer: 4 of 87 full-text batch answers were cut off at max_tokens (chars
+  ÷ 6), against 2 of 980 on v5. All succeeded on the 16k sync retry, at full price.
