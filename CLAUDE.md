@@ -12,8 +12,8 @@ Status: done / next / later. Update this at the end of every stage. Change the o
 3. Digest: weekly self-contained HTML page. Top projects, worth a look, leads, source health. (done)
 4. Prompt v4: fix the known issues logged in CLAUDE.md plus anything found while reading the first digest. One reclassify pass. (done)
 5. Scheduling and hosting: push to GitHub, GitHub Actions runs ingest + triage + classify daily and the digest weekly, API key stored as a GitHub secret, digest published on GitHub Pages. Must solve database persistence between runs, since each Actions run starts on a fresh machine. (done)
-6. Backfill: about two years of history. Sources: site sitemaps (BizBash, Creative Review, The Drum, Designboom), award winner lists (Cannes Lions Brand Experience & Activation, Ex Awards, Clios, D&AD). Estimate cost before running. (BizBash done; Designboom next, after review)
-7. Archive browser: one page of all projects, searchable and filterable by technology tag, experience type, agency, fabricator, year. (later)
+6. Backfill: about two years of history. Sources: site sitemaps (BizBash, Creative Review, The Drum, Designboom), award winner lists (Cannes Lions Brand Experience & Activation, Ex Awards, Clios, D&AD). Estimate cost before running. (BizBash done 2026-12-20, rescored on prompt v6 2026-12-21; Designboom deferred to January 2027, runs on full prompt v6, cap set by the owner then)
+7. Archive browser: one page of all projects, searchable and filterable by technology tag, experience type, agency, fabricator, year. (next)
 8. Trends: group free-form technology tags into clusters, chart tag frequency over time, flag rising tags in the weekly digest. Needs the backfill first. (later)
 
 Ideas not yet scheduled:
@@ -85,6 +85,7 @@ Python, SQLite, Claude API for classification. Scheduled runs on GitHub Actions 
 - In plan mode, end every plan with: assumptions you made, what could break, and what you would test to prove it works. Include at least one test that could fail.
 - Before running anything on the full dataset, run a small sample that includes the hardest case and show the raw results.
 - When reporting results, flag anything that looks wrong rather than summarizing it as success.
+- Standard test for any scoring change (prompt or ranking formula): the top-40 concentration check. Rank the yes projects with `rank.py` and take the top 40: no single N/I/C/P combination may cover more than 25% of them (10 of 40). Compare against the current version on the same entries. The all-yes-projects version of this check can't fail on our data (v5 passed it at 11%), so it is not the test.
 - List any choices you made that I didn't ask for.
 - At the end of each stage: record decisions in CLAUDE.md, commit, and tell me it's a good point to clear context.
 
@@ -650,7 +651,7 @@ Done 2026-12-18. Repo: github.com/jonathansparks/xp-tech-digest (public). Digest
 Ingest 27 new entries (VMSD ok). Triage 26: 1 yes, 6 maybe, 19 no, under $0.01. Classify 7 entries: $0.10, including the AWS re:Invent roundup (6 projects). Health check: no flags. Digest 2026-W51: 21 top projects (20 cards), 21 worth a look, 2 leads, published to Pages; the page loads with no broken images or horizontal overflow. Run 2, queued behind it: nothing new, $0; VMSD feed returned HTTP 415 (see Known issues).
 
 ## Stage 6: backfill
-BizBash done 2026-12-20; Designboom waits for the owner's review of BizBash and a cap.
+BizBash done 2026-12-20 (owner's review done; rescored on prompt v6 2026-12-21). Designboom deferred to January 2027, on full prompt v6, once the owner sets its cap.
 `python -m xpdigest.backfill run|collect|status|reset --stage bizbash|designboom`, run by
 `.github/workflows/backfill.yml` (12:00 and 18:00 UTC, plus manual starts).
 
@@ -698,9 +699,10 @@ BizBash done 2026-12-20; Designboom waits for the owner's review of BizBash and 
 - Feed entries were reclassified on prompt v5 at the same time: $1.49 over 3 manual daily
   runs, each day within the normal $1 limit. Feed projects: 78 yes, 60 maybe, 41 no.
 
-### Designboom (not started)
+### Designboom (deferred to January 2027)
+Runs on full prompt v6 (no rescore step needed). The cap is set by the owner in January.
 5,488 URLs in the window. Estimate about $11.60 (range $8–15): $0.60 triage plus about
-1,700 entries to classify. The cap is set by the owner after the BizBash review.
+1,700 entries to classify, at v5 prices. The v6 prompt and answers are longer, so re-estimate on v6 before setting the cap.
 
 ## Prompt v6 (2026-12-21)
 After the owner's review of the BizBash sample: participation dominated the ranking and
@@ -755,13 +757,22 @@ projects. Rescore $0.17; full text $0.96 (58 by batch, 2 cut off and retried syn
   Participation 5: 12 of 647 yes. 165 yes projects off the shelf.
 - 87 projects have a related link (same brand and venue within 12 months).
 
+### Top-up full-text pass (GitHub Actions run 50884728864, 2026-12-21)
+- `python -m xpdigest.v6 topup`: entries now holding top-100 yes/maybe projects still scored
+  from stored fields. 22 entries, $0.35 by batch plus 2 cut off and retried sync, $0.10:
+  $0.46 (estimate $0.30). Stage v6 now $3.17 on Actions; with the $1.13 local test, $4.30 of
+  the owner's $5. Articles on v6: 109.
+- After it (649 yes projects): top 40, most common combination 5 of 40 (12%), all 40 scored
+  from full text. Top 100: N3/I4/C3/P4 covers 28 (was 37); 6 are scored from stored fields
+  only (projects that moved into the top 100 after the reorder; not chased further). All yes:
+  most common N2/I3/C3/P3 at 10%.
+
 ## Known issues (v6)
 - Below the top 40 the scores still cluster: in the top 100 yes projects N3/I4/C3/P4 covers
-  37. The anchors spread the top and the bottom, less the middle.
-- 22 of the top 100 are still scored from stored fields only: the full-text pass was chosen
-  from the rescore ranking, and the order changed after it. A second small full-text pass
-  would cover them (about $0.30).
+  28 after the top-up pass (37 before). The anchors spread the top and the bottom, less the middle.
+- 6 of the top 100 are still scored from stored fields only, after the top-up pass (22 before):
+  each full-text pass reorders the ranking a little. Left as is.
 - source_detail is thin for 748 of 1,398 yes/maybe projects, partial 573, full 77. It
   measures the article; BizBash write-ups rarely say how things work.
 - v6 answers are longer: 4 of 87 full-text batch answers were cut off at max_tokens (chars
-  ÷ 6), against 2 of 980 on v5. All succeeded on the 16k sync retry, at full price.
+  ÷ 6), against 2 of 980 on v5. All succeeded on the 16k sync retry, at full price. The top-up pass: 2 of 22.
