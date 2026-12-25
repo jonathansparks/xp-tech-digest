@@ -2926,6 +2926,12 @@ INSERT INTO "api_spend" VALUES(2916,'2026-12-24T13:15:40+00:00','triage',2177,'c
 INSERT INTO "api_spend" VALUES(2917,'2026-12-24T13:15:41+00:00','triage',2178,'claude-haiku-5-5',1.12100000000000014e-04,'daily',NULL);
 INSERT INTO "api_spend" VALUES(2918,'2026-12-24T13:15:42+00:00','triage',2179,'claude-haiku-5-5',0.0001162,'daily',NULL);
 INSERT INTO "api_spend" VALUES(2919,'2026-12-24T13:15:49+00:00','classify',2179,'claude-sonnet-5-5',0.017968,'daily',NULL);
+INSERT INTO "api_spend" VALUES(2920,'2026-12-25T13:04:00+00:00','triage',2180,'claude-haiku-5-5',0.0001045,'daily',NULL);
+INSERT INTO "api_spend" VALUES(2921,'2026-12-25T13:04:01+00:00','triage',2181,'claude-haiku-5-5',0.0001105,'daily',NULL);
+INSERT INTO "api_spend" VALUES(2922,'2026-12-25T13:04:02+00:00','triage',2182,'claude-haiku-5-5',1.26800000000000019e-04,'daily',NULL);
+INSERT INTO "api_spend" VALUES(2923,'2026-12-25T13:04:03+00:00','triage',2183,'claude-haiku-5-5',0.0001094,'daily',NULL);
+INSERT INTO "api_spend" VALUES(2924,'2026-12-25T13:04:04+00:00','triage',2184,'claude-haiku-5-5',0.000111,'daily',NULL);
+INSERT INTO "api_spend" VALUES(2925,'2026-12-25T13:04:05+00:00','triage',2185,'claude-haiku-5-5',1.09800000000000012e-04,'daily',NULL);
 CREATE TABLE articles (
     entry_id       INTEGER PRIMARY KEY REFERENCES entries(id),
     basis          TEXT NOT NULL CHECK (basis IN ('full_text', 'feed_summary')),
@@ -7650,6 +7656,12 @@ INSERT INTO "entries" VALUES(2176,'https://www.dezeen.com/2026/12/23/cocoanut-ba
 INSERT INTO "entries" VALUES(2177,'https://www.designboom.com/technology/top-10-personal-gadgets-of-2026','TOP 10 personal gadgets of 2026: from retro tech to playful inventions','from apple’s first foldable iphone to wearable tamagotchis and compostable cameras, these ten devices rethink how we interact with everyday technology. The post TOP 10 personal gadgets of 2026: from retro tech to playful inventions appeared first on designboom .','2026-12-24T00:34:29+00:00','Designboom Technology','https://www.designboom.com/technology/feed/','2026-12-24T13:15:26+00:00','feed',NULL);
 INSERT INTO "entries" VALUES(2178,'https://www.designboom.com/art/lee-jimin-memories-food-family-hospitality-delicate-sculptures','lee jimin stitches memories of food, family and hospitality into delicate sculptures','the seoul-based artist recreates the familiar forms of bread, fruit and other foods in delicate textile compositions, examining how everyday acts of nourishment become carriers of memory, care and hospitality. The post lee jimin stitches memories of food, family and hospitality into delicate sculptures appeared first on designboom .','2026-12-24T11:35:50+00:00','Designboom Art','https://www.designboom.com/art/feed/','2026-12-24T13:15:27+00:00','feed',NULL);
 INSERT INTO "entries" VALUES(2179,'https://www.designboom.com/art/cyril-lancelin-christmas-tree-immersive-inflatable-hexflake-perth','cyril lancelin reimagines christmas tree as immersive inflatable hexflake in perth','hexflake stacks inflated hexagonal modules into an eight-meter pyramidal tree lined with layered graphics, walkable passages, and programmed lighting. The post cyril lancelin reimagines christmas tree as immersive inflatable hexflake in perth appeared first on designboom .','2026-12-24T07:15:07+00:00','Designboom Art','https://www.designboom.com/art/feed/','2026-12-24T13:15:27+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2180,'https://vmsd.com/gallery-tour-rh-mountain-house-aspen','Gallery Tour: RH Mountain House Aspen','Luxe three-level furniture store intermingles retail and residential touches.','2026-12-24T20:47:21+00:00','VMSD','https://www.vmsd.com/feed','2026-12-25T13:03:50+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2181,'https://vmsd.com/supermarket-updates-erewhon-food-lion-and-winn-dixie','Supermarket Updates: Erewhon, Food Lion and Winn-Dixie','Luxe chain sets post-fire reopening, while other two detail expansions and nameplate swaps.','2026-12-24T20:24:05+00:00','VMSD','https://www.vmsd.com/feed','2026-12-25T13:03:50+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2182,'https://hypebeast.com/2026/12/human-made-a-ke-o-made-2027-kagami-mochi-daruma-otoshi-release','HUMAN MADE Turns Its Heart Logo Into a Japanese New Year Offering','Summary HUMAN MADE’s A-KE-O MADE collection includes a wooden kagami mochi, a Daruma Otoshi game and hinoki cypress cups.All seven pieces go on sale December 26 at 11 a.m. JST, or December 25 at 9 p.m. EST. For its 2027 New Year collection, HUMAN MADE has reimagined the traditional Japanese rice cake offering known as kagami mochi. In place of two round rice cakes stacked beneath a small citrus fruit, the label uses two wooden hearts. Even the orange on top takes the shape of the logo. The…','2026-12-25T11:17:57+00:00','Hypebeast Design','https://hypebeast.com/design/feed','2026-12-25T13:03:50+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2183,'https://www.dezeen.com/2026/12/25/merry-christmas-dezeen-2026','Merry Christmas from Dezeen!','Merry Christmas! Dezeen will be back tomorrow with our usual coverage tomorrow – in the meantime, read our Review of 2026. The post Merry Christmas from Dezeen! appeared first on Dezeen .','2026-12-25T06:00:00+00:00','Dezeen','https://www.dezeen.com/feed/','2026-12-25T13:03:52+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2184,'https://www.dezeen.com/2026/12/24/kas-residence-dado-castello-branco-sao-paulo-home','Dado Castello Branco creates "shared center for everyday life" in São Paulo house','Dado Castello Branco designed a São Paulo home with warm, natural materials like brick, marble and wood to foster a sense of togetherness. The post Dado Castello Branco creates "shared center for everyday life" in São Paulo house appeared first on Dezeen .','2026-12-24T18:00:00+00:00','Dezeen','https://www.dezeen.com/feed/','2026-12-25T13:03:52+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2185,'https://www.designboom.com/architecture/top-10-public-spaces-2026','TOP 10 public spaces of 2026','a walkable opera house rooftop, a clamshell library, and frank gehry’s monumental guggenheim are among our favorite public spaces of 2026. The post TOP 10 public spaces of 2026 appeared first on designboom .','2026-12-24T21:35:27+00:00','Designboom','https://www.designboom.com/feed/','2026-12-25T13:03:56+00:00','feed',NULL);
 CREATE TABLE failures (
     entry_id   INTEGER NOT NULL REFERENCES entries(id),
     step       TEXT NOT NULL,     -- triage / classify
@@ -7811,6 +7823,18 @@ INSERT INTO "feed_checks" VALUES(141,'2026-12-24T13:15:26+00:00','Designboom Tec
 INSERT INTO "feed_checks" VALUES(142,'2026-12-24T13:15:27+00:00','Designboom Art','ok',NULL,10,2);
 INSERT INTO "feed_checks" VALUES(143,'2026-12-24T13:15:28+00:00','Designboom Design','ok',NULL,10,0);
 INSERT INTO "feed_checks" VALUES(144,'2026-12-24T13:15:29+00:00','Designboom','ok',NULL,10,0);
+INSERT INTO "feed_checks" VALUES(145,'2026-12-25T13:03:44+00:00','Event Marketer','ok',NULL,5,0);
+INSERT INTO "feed_checks" VALUES(146,'2026-12-25T13:03:44+00:00','BizBash','ok',NULL,50,0);
+INSERT INTO "feed_checks" VALUES(147,'2026-12-25T13:03:47+00:00','Retail Design Blog','ok',NULL,10,0);
+INSERT INTO "feed_checks" VALUES(148,'2026-12-25T13:03:50+00:00','VMSD','ok',NULL,10,2);
+INSERT INTO "feed_checks" VALUES(149,'2026-12-25T13:03:50+00:00','Hypebeast Art','ok',NULL,16,0);
+INSERT INTO "feed_checks" VALUES(150,'2026-12-25T13:03:50+00:00','Hypebeast Design','ok',NULL,18,1);
+INSERT INTO "feed_checks" VALUES(151,'2026-12-25T13:03:51+00:00','Dezeen Technology','ok',NULL,50,0);
+INSERT INTO "feed_checks" VALUES(152,'2026-12-25T13:03:52+00:00','Dezeen','ok',NULL,50,2);
+INSERT INTO "feed_checks" VALUES(153,'2026-12-25T13:03:53+00:00','Designboom Technology','ok',NULL,10,0);
+INSERT INTO "feed_checks" VALUES(154,'2026-12-25T13:03:54+00:00','Designboom Art','ok',NULL,10,0);
+INSERT INTO "feed_checks" VALUES(155,'2026-12-25T13:03:55+00:00','Designboom Design','ok',NULL,10,0);
+INSERT INTO "feed_checks" VALUES(156,'2026-12-25T13:03:56+00:00','Designboom','ok',NULL,10,1);
 CREATE TABLE projects (
     id              INTEGER PRIMARY KEY,
     entry_id        INTEGER NOT NULL REFERENCES entries(id),
@@ -12112,6 +12136,12 @@ INSERT INTO "triage" VALUES(2176,'no','Residential architecture with no interact
 INSERT INTO "triage" VALUES(2177,'no','Personal consumer gadgets list; no physical experience or installation, just products','claude-haiku-5-5',2,'2026-12-24T13:15:40+00:00','feed_summary');
 INSERT INTO "triage" VALUES(2178,'no','Textile sculptures with no technology or interactive element described','claude-haiku-5-5',2,'2026-12-24T13:15:41+00:00','feed_summary');
 INSERT INTO "triage" VALUES(2179,'yes','Walkable inflatable public installation with programmed lighting drives the physical experience','claude-haiku-5-5',2,'2026-12-24T13:15:42+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2180,'no','Luxury furniture store interior with no described technological or interactive element','claude-haiku-5-5',2,'2026-12-25T13:04:00+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2181,'no','Supermarket chain news about reopenings and expansions; no technology-driven physical experience.','claude-haiku-5-5',2,'2026-12-25T13:04:01+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2182,'no','Product collection launch with online sales; no physical experience or technology-driven installation described.','claude-haiku-5-5',2,'2026-12-25T13:04:02+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2183,'no','Holiday greeting post with no physical technology-driven experience described','claude-haiku-5-5',2,'2026-12-25T13:04:03+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2184,'no','Residential architecture and materials with no technological or interactive element','claude-haiku-5-5',2,'2026-12-25T13:04:04+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2185,'no','Architecture and public spaces list with no interactive or technological experience described','claude-haiku-5-5',2,'2026-12-25T13:04:05+00:00','feed_summary');
 CREATE TABLE v6_items (
     id         INTEGER PRIMARY KEY,
     kind       TEXT NOT NULL CHECK (kind IN ('rescore', 'full')),
