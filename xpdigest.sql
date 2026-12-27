@@ -2943,6 +2943,12 @@ INSERT INTO "api_spend" VALUES(2933,'2026-12-26T12:27:35+00:00','triage',2193,'c
 INSERT INTO "api_spend" VALUES(2934,'2026-12-26T12:27:36+00:00','triage',2194,'claude-haiku-5-5',0.0001172,'daily',NULL);
 INSERT INTO "api_spend" VALUES(2935,'2026-12-26T12:27:43+00:00','classify',2191,'claude-sonnet-5-5',0.016882,'daily',NULL);
 INSERT INTO "api_spend" VALUES(2936,'2026-12-26T12:27:48+00:00','classify',2193,'claude-sonnet-5-5',0.018168,'daily',NULL);
+INSERT INTO "api_spend" VALUES(2937,'2026-12-27T12:40:56+00:00','triage',2195,'claude-haiku-5-5',0.0001095,'daily',NULL);
+INSERT INTO "api_spend" VALUES(2938,'2026-12-27T12:40:58+00:00','triage',2196,'claude-haiku-5-5',0.0001067,'daily',NULL);
+INSERT INTO "api_spend" VALUES(2939,'2026-12-27T12:40:58+00:00','triage',2197,'claude-haiku-5-5',0.0001111,'daily',NULL);
+INSERT INTO "api_spend" VALUES(2940,'2026-12-27T12:41:01+00:00','triage',2198,'claude-haiku-5-5',0.0001105,'daily',NULL);
+INSERT INTO "api_spend" VALUES(2941,'2026-12-27T12:41:02+00:00','triage',2199,'claude-haiku-5-5',1.12600000000000012e-04,'daily',NULL);
+INSERT INTO "api_spend" VALUES(2942,'2026-12-27T12:41:03+00:00','triage',2200,'claude-haiku-5-5',0.0001206,'daily',NULL);
 CREATE TABLE articles (
     entry_id       INTEGER PRIMARY KEY REFERENCES entries(id),
     basis          TEXT NOT NULL CHECK (basis IN ('full_text', 'feed_summary')),
@@ -7684,6 +7690,12 @@ INSERT INTO "entries" VALUES(2191,'https://www.designboom.com/art/200-illuminate
 INSERT INTO "entries" VALUES(2192,'https://www.designboom.com/design/top-10-chairs-2026','TOP 10 chairs of 2026','from a mycelium chair grown underground to retired road-bike frames rebuilt as seating, we look back at the ten chair projects that we couldn’t stop thinking about in 2026. The post TOP 10 chairs of 2026 appeared first on designboom .','2026-12-25T21:35:12+00:00','Designboom Design','https://www.designboom.com/design/feed/','2026-12-26T12:27:27+00:00','feed',NULL);
 INSERT INTO "entries" VALUES(2193,'https://www.designboom.com/architecture/closer-look-james-turrell-as-seen-below-lens-david-altrath','a closer look inside james turrell’s as seen below through the lens of david altrath','descending beneath a grassy landscape in αarhus, the subterranean installation transforms a circular architectural chamber into an ever-changing field of light. The post a closer look inside james turrell’s as seen below through the lens of david altrath appeared first on designboom .','2026-12-26T11:50:46+00:00','Designboom','https://www.designboom.com/feed/','2026-12-26T12:27:28+00:00','feed',NULL);
 INSERT INTO "entries" VALUES(2194,'https://www.designboom.com/architecture/students-bangladeshi-floodplain-dohar-house-timber-pavilion-delft-botanical-garden','students adapt bangladeshi floodplain house into timber pavilion for delft’s botanical garden','developed within tu delft’s out of place? studio, the dohar pavilion reconfigures marina tabassum’s donated bangladeshi floodplain house into a temporary, reversible timber structure for delft’s botanical garden. The post students adapt bangladeshi floodplain house into timber pavilion for delft’s botanical garden appeared first on designboom .','2026-12-26T07:25:09+00:00','Designboom','https://www.designboom.com/feed/','2026-12-26T12:27:28+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2195,'https://www.dezeen.com/2026/12/27/crooks-kitchen-thiss-studio','Glass bricks filter daylight into London house extension by THISS Studio','London firm THISS Studio has extended a Victorian terrace house in east London, creating a playful kitchen and dining space with a glass-brick facade for a professional chef and his family. The post Glass bricks filter daylight into London house extension by THISS Studio appeared first on Dezeen .','2026-12-27T11:00:00+00:00','Dezeen','https://www.dezeen.com/feed/','2026-12-27T12:40:51+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2196,'https://www.dezeen.com/2026/12/27/top-chinese-buildings-2026-review','The top 10 Chinese buildings of 2026','China editor Christina Yao selects the best Chinese architecture projects of 2026. The post The top 10 Chinese buildings of 2026 appeared first on Dezeen .','2026-12-27T10:00:00+00:00','Dezeen','https://www.dezeen.com/feed/','2026-12-27T12:40:51+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2197,'https://www.dezeen.com/2026/12/27/weetap-bank-card-filament','Weetap bank card clips together to make spending a shared experience','Scottish design studio Filament has created a split bank card that only works when both parts are connected, encouraging multigenerational families to spend time and money together. The post Weetap bank card clips together to make spending a shared experience appeared first on Dezeen .','2026-12-27T06:00:00+00:00','Dezeen','https://www.dezeen.com/feed/','2026-12-27T12:40:51+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2198,'https://www.dezeen.com/2026/12/26/casa-flecto-medellin-colombia-5-solidos','5 Sólidos creates "dynamic experience" for house high in the hills above Medellín','5 Sólidos has paired planes of concrete and glass to balance heaviness and lightness in this L-shaped house in Medellín. The post 5 Sólidos creates "dynamic experience" for house high in the hills above Medellín appeared first on Dezeen .','2026-12-26T18:00:00+00:00','Dezeen','https://www.dezeen.com/feed/','2026-12-27T12:40:51+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2199,'https://www.designboom.com/technology/vertical-aluminum-turntable-ruka-studio-records-td-1','vertical aluminum turntable by ruka studio transforms spinning records into kinetic art','developed by former apple engineers, this TD-1 turntable plays vinyl vertically from a slim, machined aluminum body. The post vertical aluminum turntable by ruka studio transforms spinning records into kinetic art appeared first on designboom .','2026-12-26T21:35:56+00:00','Designboom Technology','https://www.designboom.com/technology/feed/','2026-12-27T12:40:52+00:00','feed',NULL);
+INSERT INTO "entries" VALUES(2200,'https://www.designboom.com/architecture/layered-ceramic-tiles-overlapping-textures-samurai-armor-yokozuna-izakaya-bar-brazil-faust-arquitetos','layered ceramic tiles echo overlapping textures of samurai armor inside yokozuna izakaya bar in brazil','a contemporary reinterpretation of the japanese izakaya, where overlapping ceramic roof tiles, layered fabrics and expressive timber joinery draw inspiration from traditional samurai attire and japanese craftsmanship. The post layered ceramic tiles echo overlapping textures of samurai armor inside yokozuna izakaya bar in brazil appeared first on designboom .','2026-12-27T07:15:02+00:00','Designboom','https://www.designboom.com/feed/','2026-12-27T12:40:54+00:00','feed',NULL);
 CREATE TABLE failures (
     entry_id   INTEGER NOT NULL REFERENCES entries(id),
     step       TEXT NOT NULL,     -- triage / classify
@@ -7869,6 +7881,18 @@ INSERT INTO "feed_checks" VALUES(165,'2026-12-26T12:27:25+00:00','Designboom Tec
 INSERT INTO "feed_checks" VALUES(166,'2026-12-26T12:27:26+00:00','Designboom Art','ok',NULL,10,1);
 INSERT INTO "feed_checks" VALUES(167,'2026-12-26T12:27:27+00:00','Designboom Design','ok',NULL,10,1);
 INSERT INTO "feed_checks" VALUES(168,'2026-12-26T12:27:28+00:00','Designboom','ok',NULL,10,2);
+INSERT INTO "feed_checks" VALUES(169,'2026-12-27T12:40:44+00:00','Event Marketer','ok',NULL,5,0);
+INSERT INTO "feed_checks" VALUES(170,'2026-12-27T12:40:45+00:00','BizBash','ok',NULL,50,0);
+INSERT INTO "feed_checks" VALUES(171,'2026-12-27T12:40:46+00:00','Retail Design Blog','ok',NULL,10,0);
+INSERT INTO "feed_checks" VALUES(172,'2026-12-27T12:40:49+00:00','VMSD','ok',NULL,10,0);
+INSERT INTO "feed_checks" VALUES(173,'2026-12-27T12:40:49+00:00','Hypebeast Art','ok',NULL,16,0);
+INSERT INTO "feed_checks" VALUES(174,'2026-12-27T12:40:50+00:00','Hypebeast Design','ok',NULL,18,0);
+INSERT INTO "feed_checks" VALUES(175,'2026-12-27T12:40:50+00:00','Dezeen Technology','ok',NULL,50,0);
+INSERT INTO "feed_checks" VALUES(176,'2026-12-27T12:40:51+00:00','Dezeen','ok',NULL,50,4);
+INSERT INTO "feed_checks" VALUES(177,'2026-12-27T12:40:52+00:00','Designboom Technology','ok',NULL,10,1);
+INSERT INTO "feed_checks" VALUES(178,'2026-12-27T12:40:53+00:00','Designboom Art','ok',NULL,10,0);
+INSERT INTO "feed_checks" VALUES(179,'2026-12-27T12:40:53+00:00','Designboom Design','ok',NULL,10,0);
+INSERT INTO "feed_checks" VALUES(180,'2026-12-27T12:40:54+00:00','Designboom','ok',NULL,10,1);
 CREATE TABLE projects (
     id              INTEGER PRIMARY KEY,
     entry_id        INTEGER NOT NULL REFERENCES entries(id),
@@ -12187,6 +12211,12 @@ INSERT INTO "triage" VALUES(2191,'yes','Public light installation with illuminat
 INSERT INTO "triage" VALUES(2192,'no','Furniture design roundup with no physical experience or technology driving an experience','claude-haiku-5-5',2,'2026-12-26T12:27:35+00:00','feed_summary');
 INSERT INTO "triage" VALUES(2193,'maybe','Turrell light installation in Aarhus; light-driven art, but summary doesn''t clearly show technology driving experience','claude-haiku-5-5',2,'2026-12-26T12:27:35+00:00','feed_summary');
 INSERT INTO "triage" VALUES(2194,'no','Timber pavilion from reused house; architecture with no technological or interactive element','claude-haiku-5-5',2,'2026-12-26T12:27:36+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2195,'no','Residential architecture with no interactive or technological element','claude-haiku-5-5',2,'2026-12-27T12:40:56+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2196,'no','Architecture roundup with no interactive or technological experience element.','claude-haiku-5-5',2,'2026-12-27T12:40:58+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2197,'no','Product design for a bank card; no physical experience or event with technology driving it','claude-haiku-5-5',2,'2026-12-27T12:40:58+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2198,'no','Architecture of a house with no interactive or technological element described','claude-haiku-5-5',2,'2026-12-27T12:41:01+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2199,'no','Product launch of a consumer turntable; no physical experience or installation described.','claude-haiku-5-5',2,'2026-12-27T12:41:02+00:00','feed_summary');
+INSERT INTO "triage" VALUES(2200,'no','Architecture and interiors with materials and craftsmanship, no interactive or technological element','claude-haiku-5-5',2,'2026-12-27T12:41:03+00:00','feed_summary');
 CREATE TABLE v6_items (
     id         INTEGER PRIMARY KEY,
     kind       TEXT NOT NULL CHECK (kind IN ('rescore', 'full')),
